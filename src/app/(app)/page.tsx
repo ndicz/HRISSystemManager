@@ -12,8 +12,11 @@ export default async function DashboardPage() {
   // same rule enforced again at the page itself, in case that path is ever
   // reached some other way (e.g. client-side navigation instead of a fresh
   // request).
-  if (session?.user?.role === "EMPLOYEE") redirect("/mbp");
-  if (session?.user?.role === "MARKETING") redirect("/crm");
+  // Same landing rule as proxy.ts: an admin-picked page list wins over the
+  // role's default module.
+  const firstPage = session?.user?.pageAccess?.[0];
+  if (session?.user?.role === "EMPLOYEE") redirect(firstPage ?? "/mbp");
+  if (session?.user?.role === "MARKETING") redirect(firstPage ?? "/crm");
 
   const role = session?.user?.role ?? "";
   const pageAccess = session?.user?.pageAccess;

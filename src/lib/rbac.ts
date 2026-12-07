@@ -24,6 +24,14 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/gudang", label: "Gudang", roles: ["ADMIN", "HR", "FINANCE"], group: "Keuangan" },
   { href: "/mbp", label: "MBP", roles: ["ADMIN", "FINANCE", "EMPLOYEE"], group: "Keuangan" },
   { href: "/klien", label: "Klien & Tagihan", roles: ["ADMIN", "FINANCE"], group: "Keuangan" },
+  // Per-project profit/loss from the MBP documents. Profit is only for
+  // ADMIN/FINANCE; the two input pages below show a single side each
+  // (penawaran = selling price, nilai MBP = cost) and are admin-assigned
+  // per user — nobody gets them by role, so whoever fills one side can't
+  // work out the margin from the other.
+  { href: "/proyek", label: "Rugi Laba Project", roles: ["ADMIN", "FINANCE"], group: "Keuangan" },
+  { href: "/penawaran", label: "Nilai Penawaran", roles: ["ADMIN"], group: "Keuangan" },
+  { href: "/nilai-mbp", label: "Nilai MBP", roles: ["ADMIN"], group: "Keuangan" },
   { href: "/crm", label: "CRM", roles: ["ADMIN", "MARKETING"], group: "Marketing" },
   { href: "/pajak", label: "Laporan Pajak", roles: ["ADMIN", "HR", "FINANCE"], group: "Kepatuhan" },
   { href: "/kemenaker", label: "Laporan Kemenaker", roles: ["ADMIN", "HR"], group: "Kepatuhan" },
