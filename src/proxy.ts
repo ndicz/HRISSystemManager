@@ -37,7 +37,9 @@ export default auth((req) => {
 
   if (req.auth?.user && !isPublic && !isAuthRoute) {
     const role = req.auth.user.role;
-    const home = HOME_REDIRECT[role];
+    // A single-module login with an admin-picked page list lands on its
+    // first page, not the role's default module it may no longer have.
+    const home = req.auth.user.pageAccess?.length && HOME_REDIRECT[role] ? req.auth.user.pageAccess[0] : HOME_REDIRECT[role];
     if (home && req.nextUrl.pathname === "/") {
       const homeUrl = req.nextUrl.clone();
       homeUrl.pathname = home;
