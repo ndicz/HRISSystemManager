@@ -80,6 +80,7 @@ export default async function PenggunaPage() {
                         active: u.active,
                         employeeId: u.employeeId,
                         pageAccess: u.pageAccess,
+                        mbpView: u.mbpView,
                         totpEnabled: u.totpEnabled,
                       }}
                       isSelf={isSelf}

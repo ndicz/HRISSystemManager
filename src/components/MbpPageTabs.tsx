@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { formatRp } from "@/lib/payroll";
 import { mbpTotal } from "@/lib/finance";
+import { MBP_STATUS_NOT_COUNTED, mbpValues } from "@/lib/mbpValue";
 import { fetchMbpRequests, fetchMbps } from "@/app/(app)/mbp/actions";
 import { MbpRequestForm } from "@/components/MbpRequestForm";
 import { MbpRequestTable } from "@/components/MbpRequestTable";
@@ -65,13 +66,19 @@ export function MbpPageTabs({
   const totalPenawaranAktif = mbps
     .filter((m) => m.status === "draft" || m.status === "terkirim" || m.status === "disetujui_klien")
     .reduce((s, m) => s + mbpTotal(m.items, m.withPpn, m.ppnPercent), 0);
+  // Profit before PPN across the documents that still count (not cancelled
+  // or rejected by the client) — same rule as each row's Laba / Rugi.
+  const labaAktif = mbps
+    .filter((m) => !MBP_STATUS_NOT_COUNTED.includes(m.status))
+    .reduce((s, m) => s + mbpValues(m.items).laba, 0);
   const totalDikonversi = mbps.filter((m) => m.invoiceBjId).length;
 
   return (
     <div>
-      <div className="grid-cols" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: "var(--space-4)", marginBottom: "var(--space-4)" }}>
+      <div className="grid-cols" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: "var(--space-4)", marginBottom: "var(--space-4)" }}>
         <div className="card"><div className="card-kicker">Permintaan belum dipakai di MBP</div><div className="card-title" style={{ fontSize: 22 }}>{pendingCount}</div></div>
         <div className="card"><div className="card-kicker">Nilai jual MBP aktif</div><div className="card-title" style={{ fontSize: 22 }}>{formatRp(totalPenawaranAktif)}</div></div>
+        <div className="card"><div className="card-kicker">{labaAktif < 0 ? "Rugi" : "Laba"} MBP aktif</div><div className="card-title" style={{ fontSize: 22, color: labaAktif < 0 ? "var(--color-danger)" : undefined }}>{formatRp(labaAktif)}</div></div>
         <div className="card"><div className="card-kicker">Sudah jadi invoice</div><div className="card-title" style={{ fontSize: 22 }}>{totalDikonversi}</div></div>
       </div>
 

@@ -2,10 +2,52 @@ import { db } from "@/lib/db";
 import { auth } from "@/auth";
 import { MbpPageTabs } from "@/components/MbpPageTabs";
 import { MyMbpRequestsPanel } from "@/components/MyMbpRequestsPanel";
+import { MbpValueTable, type MbpValueDoc } from "@/components/MbpValueTable";
+import { saveMbpValues } from "@/app/(app)/mbp/actions";
 
 export default async function MbpPage() {
   const session = await auth();
   const isEmployeeRole = session?.user?.role === "EMPLOYEE";
+  const mbpView = session?.user?.mbpView;
+
+  // Narrow view: one person fills one side (selling price OR cost) per MBP
+  // document. Only that side is selected from the database — the other one
+  // never reaches this session, so profit can't be worked out from it.
+  if (isEmployeeRole && (mbpView === "penawaran" || mbpView === "cost")) {
+    const field = mbpView === "penawaran" ? "price" : "cost";
+    const label = mbpView === "penawaran" ? "Nilai Penawaran" : "Nilai MBP";
+    const mbps = await db.mbp.findMany({
+      where: { status: { not: "dibatalkan" } },
+      select: {
+        id: true, mbpNo: true, clientNameManual: true, jobTitle: true, status: true, invoiceBjId: true,
+        client: { select: { name: true } },
+        items: { select: { id: true, desc: true, qty: true, price: field === "price", cost: field === "cost" }, orderBy: { id: "asc" } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    const docs: MbpValueDoc[] = mbps.map((m) => ({
+      id: m.id,
+      mbpNo: m.mbpNo,
+      client: m.client?.name ?? m.clientNameManual ?? "-",
+      jobTitle: m.jobTitle ?? "-",
+      status: m.status,
+      locked: field === "price" && (!!m.invoiceBjId || m.status === "disetujui_klien" || m.status === "ditolak_klien"),
+      items: m.items.map((i) => ({ id: i.id, desc: i.desc, qty: i.qty, value: (field === "price" ? i.price : i.cost) ?? 0 })),
+    }));
+    return (
+      <div>
+        <div className="page-header" style={{ marginBottom: "var(--space-6)" }}>
+          <h1 style={{ margin: 0 }}>{label}</h1>
+          <p style={{ margin: "var(--space-1) 0 0", opacity: 0.6 }}>
+            {mbpView === "penawaran" ? "Isi harga jual per item untuk tiap dokumen MBP" : "Isi harga asli (cost) per item untuk tiap dokumen MBP"}
+          </p>
+        </div>
+        <div className="card">
+          <MbpValueTable docs={docs} label={label} save={saveMbpValues} />
+        </div>
+      </div>
+    );
+  }
 
   if (isEmployeeRole) {
     const [me, requestsRaw, itemsRaw, sites] = await Promise.all([

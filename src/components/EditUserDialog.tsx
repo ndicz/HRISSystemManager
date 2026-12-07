@@ -24,6 +24,7 @@ type UserRow = {
   active: boolean;
   employeeId: string | null;
   pageAccess: string[];
+  mbpView: string | null;
   totpEnabled: boolean;
 };
 
@@ -163,6 +164,18 @@ export function EditUserDialog({
                 Akun aktif (bisa login)
               </label>
               {isSelf && <p style={{ fontSize: 12, opacity: 0.6, margin: 0 }}>Tidak bisa menonaktifkan akun sendiri.</p>}
+
+              {role === "EMPLOYEE" && (
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label htmlFor="user-mbpview">Tampilan halaman MBP</label>
+                  <select className="input" id="user-mbpview" name="mbpView" defaultValue={user.mbpView ?? ""}>
+                    <option value="">Permintaan barang (bawaan)</option>
+                    <option value="penawaran">Hanya Nilai Penawaran (harga jual)</option>
+                    <option value="cost">Hanya Nilai MBP (harga asli)</option>
+                  </select>
+                  <p style={{ fontSize: 12, opacity: 0.6, margin: "var(--space-1) 0 0" }}>Untuk yang mengisi satu sisi angka saja. Rugi laba tidak terlihat oleh mereka.</p>
+                </div>
+              )}
 
               <label style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", fontSize: 13 }}>
                 <input type="checkbox" name="customAccess" style={{ width: "auto" }} checked={customAccess} onChange={(e) => setCustomAccess(e.target.checked)} />

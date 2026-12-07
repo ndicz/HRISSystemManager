@@ -13,12 +13,12 @@ import { verifyLoginChallenge, verifyTotp } from "@/lib/totp";
 // if it was deactivated or deleted. The proxy keeps using the edge-safe
 // config; the (app) layout and every server action go through this one.
 const ACCOUNT_CACHE_MS = 15_000;
-const accountCache = new Map<string, { at: number; account: { active: boolean; role: string; pageAccess: string[] } | null }>();
+const accountCache = new Map<string, { at: number; account: { active: boolean; role: string; pageAccess: string[]; mbpView: string | null } | null }>();
 
 async function currentAccount(userId: string) {
   const hit = accountCache.get(userId);
   if (hit && Date.now() - hit.at < ACCOUNT_CACHE_MS) return hit.account;
-  const account = await db.user.findUnique({ where: { id: userId }, select: { active: true, role: true, pageAccess: true } });
+  const account = await db.user.findUnique({ where: { id: userId }, select: { active: true, role: true, pageAccess: true, mbpView: true } });
   accountCache.set(userId, { at: Date.now(), account });
   return account;
 }
@@ -38,6 +38,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (!account || !account.active) return null;
       token.role = account.role;
       token.pageAccess = account.pageAccess;
+      token.mbpView = account.mbpView;
       return token;
     },
   },
@@ -86,7 +87,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           data: { userId: user.id, action: "auth.login", entity: "User", entityId: user.id },
         });
 
-        return { id: user.id, email: user.email, name: user.name, role: user.role, pageAccess: user.pageAccess };
+        return { id: user.id, email: user.email, name: user.name, role: user.role, pageAccess: user.pageAccess, mbpView: user.mbpView };
       },
     }),
   ],
