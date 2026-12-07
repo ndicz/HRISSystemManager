@@ -29,6 +29,11 @@ model User {
   // Explicit page allowlist (nav hrefs) for this user. Empty = fall back
   // to the role's default pages; non-empty overrides the role default.
   pageAccess   String[]   @default([])
+  // Narrow view of the MBP page for a role EMPLOYEE login: "penawaran" =
+  // only the selling price (Nilai Penawaran), "cost" = only the cost (Nilai
+  // MBP). null = the role's usual MBP page. Used so whoever fills one side
+  // can't see the other and work out the profit.
+  mbpView      String?
   totpSecret   String? // base32 — set once 2FA setup starts, kept even while unconfirmed
   totpEnabled  Boolean    @default(false)
   employeeId   String?    @unique

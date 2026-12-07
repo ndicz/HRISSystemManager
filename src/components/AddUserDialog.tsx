@@ -92,6 +92,18 @@ export function AddUserDialog({
                 </div>
               )}
 
+              {role === "EMPLOYEE" && (
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label htmlFor="user-mbpview">Tampilan halaman MBP</label>
+                  <select className="input" id="user-mbpview" name="mbpView" defaultValue="">
+                    <option value="">Permintaan barang (bawaan)</option>
+                    <option value="penawaran">Hanya Nilai Penawaran (harga jual)</option>
+                    <option value="cost">Hanya Nilai MBP (harga asli)</option>
+                  </select>
+                  <p style={{ fontSize: 12, opacity: 0.6, margin: "var(--space-1) 0 0" }}>Untuk yang mengisi satu sisi angka saja. Rugi laba tidak terlihat oleh mereka.</p>
+                </div>
+              )}
+
               <label style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", fontSize: 13 }}>
                 <input type="checkbox" name="customAccess" style={{ width: "auto" }} checked={customAccess} onChange={(e) => setCustomAccess(e.target.checked)} />
                 Batasi akses ke halaman tertentu saja (di luar bawaan peran &ldquo;{ROLE_LABEL[role]}&rdquo;)

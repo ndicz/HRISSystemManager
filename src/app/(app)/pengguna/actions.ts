@@ -25,6 +25,16 @@ function parsePageAccess(formData: FormData): string[] {
     .filter((href) => ASSIGNABLE_HREFS.has(href));
 }
 
+// Only an EMPLOYEE login can have the narrow MBP view: that role already has
+// no access to the MBP documents, prices or print pages, so the narrow page
+// is the only place it sees anything of them.
+function parseMbpView(formData: FormData, role: string): string | null {
+  const v = String(formData.get("mbpView") ?? "");
+  if (v !== "penawaran" && v !== "cost") return null;
+  if (role !== "EMPLOYEE") throw new UserError("Tampilan MBP terbatas hanya untuk peran Employee.");
+  return v;
+}
+
 export async function createUser(formData: FormData) {
   const session = await requireAdmin();
 
@@ -35,6 +45,7 @@ export async function createUser(formData: FormData) {
   const role = String(formData.get("role") ?? "");
   const employeeId = String(formData.get("employeeId") ?? "") || null;
   const pageAccess = parsePageAccess(formData);
+  const mbpView = parseMbpView(formData, role);
 
   if (!name || !username || !email || !password) throw new UserError("Nama, ID login, email, dan password wajib diisi.");
   if (password.length < 6) throw new UserError("Password minimal 6 karakter.");
@@ -49,7 +60,7 @@ export async function createUser(formData: FormData) {
 
   const passwordHash = await bcrypt.hash(password, 10);
   const user = await db.user.create({
-    data: { name, username, email, passwordHash, role, employeeId, pageAccess },
+    data: { name, username, email, passwordHash, role, employeeId, pageAccess, mbpView },
   });
 
   await db.auditLog.create({
@@ -76,6 +87,7 @@ export async function updateUser(formData: FormData) {
   const active = formData.get("active") === "on";
   const employeeId = String(formData.get("employeeId") ?? "") || null;
   const pageAccess = parsePageAccess(formData);
+  const mbpView = parseMbpView(formData, role);
 
   if (!userId) throw new UserError("Pengguna tidak ditemukan.");
   if (!name || !username || !email) throw new UserError("Nama, ID login, dan email wajib diisi.");
@@ -101,7 +113,7 @@ export async function updateUser(formData: FormData) {
 
   await db.user.update({
     where: { id: userId },
-    data: { name, username, email, role, active, employeeId, pageAccess },
+    data: { name, username, email, role, active, employeeId, pageAccess, mbpView },
   });
   // Deactivation / role changes apply to sessions already logged in.
   forgetCachedAccount(userId);

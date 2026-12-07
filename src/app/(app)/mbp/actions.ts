@@ -352,6 +352,38 @@ export async function fetchMbpRequests() {
   return isEmployee ? rows.map((r) => ({ ...r, cost: 0 })) : rows;
 }
 
+// The narrow MBP page (users with mbpView set) writes one side only: the
+// selling price for "penawaran", the cost for "cost". Neither side's page is
+// ever sent the other figure, so neither person can work out the profit.
+export async function saveMbpValues(mbpId: string, formData: FormData) {
+  const session = await requireAccess("/mbp");
+  const view = session.user.mbpView;
+  if (view !== "penawaran" && view !== "cost") throw new UserError("Akun Anda tidak punya akses untuk aksi ini.");
+  const field = view === "penawaran" ? "price" : "cost";
+
+  const mbp = await db.mbp.findUnique({ where: { id: mbpId }, include: { items: { select: { id: true } } } });
+  if (!mbp) throw new UserError("Dokumen MBP tidak ditemukan.");
+  if (mbp.status === "dibatalkan") throw new UserError("MBP ini sudah dibatalkan.");
+  // Once the client has answered or it became an invoice, the selling
+  // price is what was agreed/billed — only the cost side may still change.
+  if (field === "price" && (mbp.invoiceBjId || mbp.status === "disetujui_klien" || mbp.status === "ditolak_klien")) {
+    throw new UserError("Penawaran ini sudah dijawab klien atau dijadikan invoice, harganya tidak bisa diubah lagi.");
+  }
+
+  const updates = mbp.items.map((it) => {
+    const raw = String(formData.get(`v-${it.id}`) ?? "").trim();
+    return { id: it.id, value: raw === "" ? null : Math.max(0, parseInt(raw, 10) || 0) };
+  });
+  await db.$transaction(
+    updates.filter((u) => u.value !== null).map((u) => db.mbpItem.update({ where: { id: u.id }, data: { [field]: u.value as number } })),
+  );
+
+  await db.auditLog.create({
+    data: { userId: session.user.id, action: field === "price" ? "mbp.penawaran" : "mbp.nilaiMbp", entity: "Mbp", entityId: mbp.id, detail: mbp.mbpNo },
+  });
+  revalidatePath("/mbp");
+}
+
 export async function fetchMbps() {
   await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
 

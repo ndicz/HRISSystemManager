@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { advanceMbpStatus, rejectMbpByClient, cancelMbp, convertMbpToInvoice } from "@/app/(app)/mbp/actions";
 import { formatRp } from "@/lib/payroll";
 import { mbpTotal } from "@/lib/finance";
+import { mbpValues } from "@/lib/mbpValue";
 import { BASE_PATH } from "@/lib/basePath";
 import { EditMbpDialog } from "@/components/EditMbpDialog";
 import type { ClientOption } from "@/components/ClientCombobox";
@@ -125,22 +126,32 @@ export function MbpTable({ mbps, clients, siteNames, pendingRequests, onChanged 
             <th>Tanggal</th>
             <th>Pekerjaan</th>
             <th>Total</th>
+            <th>Nilai MBP</th>
+            <th>Laba / Rugi</th>
             <th>Status</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          {mbps.map((m) => (
+          {mbps.map((m) => {
+            const v = mbpValues(m.items);
+            return (
             <tr key={m.id}>
               <td>{m.mbpNo}</td>
               <td>{m.clientName}</td>
               <td className="text-muted">{m.date.toLocaleDateString("id-ID")}</td>
               <td className="text-muted">{m.jobTitle || "-"}</td>
               <td style={{ fontWeight: 600 }}>{formatRp(mbpTotal(m.items, m.withPpn, m.ppnPercent))}</td>
+              <td>{formatRp(v.nilaiMbp)}</td>
+              <td style={{ color: v.laba < 0 ? "var(--color-danger)" : undefined }}>
+                <div style={{ fontWeight: 600 }}>{formatRp(v.laba)}</div>
+                <div style={{ fontSize: 11, opacity: 0.7 }}>{v.marginPct.toFixed(1)}%</div>
+              </td>
               <td><span className={STATUS_TAG[m.status]}>{STATUS_LABEL[m.status]}</span></td>
               <td><RowActions mbp={m} clients={clients} siteNames={siteNames} pendingRequests={pendingRequests} onChanged={onChanged} /></td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>
