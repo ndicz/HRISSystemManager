@@ -125,7 +125,8 @@ export function MbpTable({ mbps, clients, siteNames, pendingRequests, onChanged 
             <th>Klien</th>
             <th>Tanggal</th>
             <th>Pekerjaan</th>
-            <th>Total</th>
+            <th>Total (+PPN)</th>
+            <th>Penawaran</th>
             <th>Nilai MBP</th>
             <th>Laba / Rugi</th>
             <th>Status</th>
@@ -142,6 +143,7 @@ export function MbpTable({ mbps, clients, siteNames, pendingRequests, onChanged 
               <td className="text-muted">{m.date.toLocaleDateString("id-ID")}</td>
               <td className="text-muted">{m.jobTitle || "-"}</td>
               <td style={{ fontWeight: 600 }}>{formatRp(mbpTotal(m.items, m.withPpn, m.ppnPercent))}</td>
+              <td>{formatRp(v.penawaran)}</td>
               <td>{formatRp(v.nilaiMbp)}</td>
               <td style={{ color: v.laba < 0 ? "var(--color-danger)" : undefined }}>
                 <div style={{ fontWeight: 600 }}>{formatRp(v.laba)}</div>
