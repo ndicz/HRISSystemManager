@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { decideMbpRequest } from "@/app/(app)/mbp/actions";
 import { formatRp } from "@/lib/payroll";
 import { formatActionError } from "@/lib/errors";
+import { BASE_PATH } from "@/lib/basePath";
 
 type RequestRow = {
   id: string;
@@ -19,6 +20,8 @@ type RequestRow = {
   decisionNote: string | null;
   mbpId: string | null;
   createdAt: Date;
+  reqNo?: string | null;
+  projectTitle?: string | null;
 };
 
 const STATUS_TAG: Record<string, string> = { menunggu: "tag tag-outline", disetujui: "tag tag-accent", ditolak: "tag tag-danger" };
@@ -98,6 +101,7 @@ export function MbpRequestTable({
         <thead>
           <tr>
             <th>Tanggal</th>
+            <th>No. Request / Project</th>
             <th>Barang</th>
             <th>Jumlah</th>
             {!hideCost && <th>Cost</th>}
@@ -111,6 +115,11 @@ export function MbpRequestTable({
           {requests.map((r) => (
             <tr key={r.id}>
               <td className="text-muted">{r.createdAt.toLocaleDateString("id-ID")}</td>
+              <td>
+                {r.reqNo ? <div style={{ fontWeight: 600, fontSize: 12 }}>{r.reqNo}</div> : <div className="text-muted" style={{ fontSize: 12 }}>-</div>}
+                {r.projectTitle && <div style={{ fontSize: 12 }}>{r.projectTitle}</div>}
+                <a href={`${BASE_PATH}/print/requisition/${r.id}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12 }}>Cetak form</a>
+              </td>
               <td>{r.itemName}</td>
               <td>{r.qty} {r.unit}</td>
               {!hideCost && <td>{formatRp(r.cost * r.qty)}</td>}

@@ -602,11 +602,21 @@ model MbpRequest {
   decisionNote  String?
   mbpId         String? // diisi begitu ditarik ke sebuah Mbp (mencegah dipakai dobel)
   mbp           Mbp?           @relation(fields: [mbpId], references: [id])
+  // Header of the requisition form this item belongs to. One form = several
+  // rows sharing the same reqNo ("RQ.WSP.001-12/2026"); older single-item
+  // requests have no reqNo and print as a form of their own.
+  reqNo         String?
+  projectTitle  String? // judul project / "Requisition is"
+  toDept        String? // tujuan, mis. "Purch WSP"
+  division      String?
+  buildingName  String?
+  stockQty      Int            @default(0) // jumlah yang sudah ada di stok
   createdById   String?
   createdAt     DateTime       @default(now())
 
   @@index([status])
   @@index([mbpId])
+  @@index([reqNo])
 }
 
 // Dokumen penawaran berharga yang dikirim ke klien. Item menyimpan cost

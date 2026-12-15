@@ -30,6 +30,25 @@ export async function nextMbpNo(): Promise<string> {
   return `${String(seq).padStart(4, "0")}-MBP-WSP-${mmYY()}`;
 }
 
+// Requisition form number "RQ.WSP.001-12/2026": a running number that
+// restarts each month. Takes the transaction client so the caller can hold a
+// lock while it picks the number and saves the rows with it.
+export async function nextRequestNo(
+  client: Pick<typeof db, "mbpRequest">,
+  now = new Date(),
+): Promise<string> {
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const yyyy = String(now.getFullYear());
+  const suffix = `-${mm}/${yyyy}`;
+  const rows = await client.mbpRequest.findMany({
+    where: { reqNo: { endsWith: suffix } },
+    select: { reqNo: true },
+    distinct: ["reqNo"],
+  });
+  const seq = maxSeq(rows.map((r) => r.reqNo ?? ""), /^RQ\.WSP\.(\d+)-/) + 1;
+  return `RQ.WSP.${String(seq).padStart(3, "0")}${suffix}`;
+}
+
 // Highest running number used so far by outsourcing invoices; the caller
 // adds 1 for each invoice it creates in one generate run.
 export async function lastOutsourcingInvoiceSeq(): Promise<number> {
