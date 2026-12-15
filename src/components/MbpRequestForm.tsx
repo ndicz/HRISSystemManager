@@ -98,16 +98,6 @@ export function MbpRequestForm({
                 <input className="input" id="mbp-req-title" name="projectTitle" required value={projectTitle} onChange={(e) => setProjectTitle(e.target.value)} placeholder="mis. Pengadaan dinamo gardener" />
               </div>
 
-              <div className="grid-cols" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-3)" }}>
-                <div className="field" style={{ marginBottom: 0 }}>
-                  <label htmlFor="mbp-req-to">Tujuan (To)</label>
-                  <input className="input" id="mbp-req-to" name="toDept" defaultValue="Purch WSP" />
-                </div>
-                <div className="field" style={{ marginBottom: 0 }}>
-                  <label htmlFor="mbp-req-division">Divisi</label>
-                  <input className="input" id="mbp-req-division" name="division" placeholder="mis. Operational" />
-                </div>
-              </div>
               <div className="field" style={{ marginBottom: 0 }}>
                 <label htmlFor="mbp-req-building">Nama gedung</label>
                 <input className="input" id="mbp-req-building" name="buildingName" placeholder="mis. Official Wana" />

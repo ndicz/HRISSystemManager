@@ -46,12 +46,6 @@ export default async function RequisitionPrintPage({ params }: { params: Promise
               <td style={{ border: "none", textAlign: "left" }}>: {first.siteName ?? "-"}</td>
             </tr>
             <tr>
-              <td style={{ border: "none", textAlign: "left" }}>To</td>
-              <td style={{ border: "none", textAlign: "left" }}>: {first.toDept ?? "Purch WSP"}</td>
-              <td style={{ border: "none", textAlign: "left" }}>Division</td>
-              <td style={{ border: "none", textAlign: "left" }}>: {first.division ?? "-"}</td>
-            </tr>
-            <tr>
               <td style={{ border: "none", textAlign: "left" }}>Atas Permintaan</td>
               <td style={{ border: "none", textAlign: "left" }}>: {first.requesterName}</td>
               <td style={{ border: "none", textAlign: "left" }}>Building Name</td>
