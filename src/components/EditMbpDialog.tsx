@@ -95,7 +95,8 @@ export function EditMbpDialog({ mbp, clients, siteNames, pendingRequests, onSucc
   function toggleRequest(req: PendingRequest, checked: boolean) {
     if (checked) {
       setRows((prev) => [
-        ...prev,
+        // an untouched blank row makes way for the pulled-in items
+        ...prev.filter((r) => r.desc.trim() || r.sourceRequestId || r.cost > 0),
         { rowId: nextRowId++, desc: req.itemName, spec: "", unit: req.unit, otherCost: 0, qty: req.qty, cost: req.cost, price: req.cost, priceRev: 0, sourceRequestId: req.id },
       ]);
     } else {
