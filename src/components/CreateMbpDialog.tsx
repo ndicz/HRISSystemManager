@@ -99,8 +99,7 @@ export function CreateMbpDialog({
       formRef.current?.reset();
       resetForm();
       setFormKey((k) => k + 1);
-      router.refresh();
-      onSuccess?.();
+      if (onSuccess) onSuccess(); else router.refresh();
     } catch (err) {
       setError(formatActionError(err));
     } finally {

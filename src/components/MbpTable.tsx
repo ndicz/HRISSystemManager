@@ -68,8 +68,7 @@ function RowActions({ mbp, clients, siteNames, pendingRequests, onChanged }: { m
     start(async () => {
       try {
         await action();
-        router.refresh();
-        onChanged?.();
+        if (onChanged) onChanged(); else router.refresh();
       } catch (err) {
         setError(formatActionError(err));
       }
