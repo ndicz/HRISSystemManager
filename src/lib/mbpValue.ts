@@ -4,6 +4,18 @@
 // before PPN. Cancelled and client-rejected documents don't count.
 export type MbpValueItem = { qty: number; cost: number; price: number };
 
+// The budgeting-plan sheet: Total (items at harga asli + biaya lain-lain),
+// then ONGKIR, DLL % of the total, and the Grand Total.
+export function mbpBudget(
+  items: { qty: number; cost: number; otherCost?: number }[],
+  ongkir: number,
+  dllPercent: number,
+) {
+  const total = items.reduce((s, i) => s + i.qty * i.cost + (i.otherCost ?? 0), 0);
+  const dll = Math.round((total * dllPercent) / 100);
+  return { total, dll, grand: total + ongkir + dll };
+}
+
 export const MBP_STATUS_NOT_COUNTED = ["dibatalkan", "ditolak_klien"];
 
 export function mbpValues(items: MbpValueItem[]) {

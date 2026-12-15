@@ -60,36 +60,36 @@ model AuditLog {
 // ── Org structure ──────────────────────────────────────────────────────
 
 model Site {
-  id               String            @id @default(cuid())
-  name             String
-  address          String
-  supervisor       String
-  umr              Int               @default(0)
+  id                          String            @id @default(cuid())
+  name                        String
+  address                     String
+  supervisor                  String
+  umr                         Int               @default(0)
   // null = every employee here uses the standard formula (or their own
   // personal override, which still wins over this) — set to fix BPJS for
   // everyone at this tempat kerja at once, same override semantics as
   // Employee.bpjsKesehatanOverride/bpjsKetenagakerjaanOverride.
   bpjsKesehatanOverride       Int?
   bpjsKetenagakerjaanOverride Int?
-  employees        Employee[]
-  payrollRates     PayrollRate[]
-  latenessBrackets LatenessBracket[]
-  createdAt        DateTime          @default(now())
+  employees                   Employee[]
+  payrollRates                PayrollRate[]
+  latenessBrackets            LatenessBracket[]
+  createdAt                   DateTime          @default(now())
 }
 
 model Position {
-  id               String            @id @default(cuid())
-  name             String            @unique
-  salaryType       String // "bulanan" | "harian"
-  baseSalary       Int
+  id                          String            @id @default(cuid())
+  name                        String            @unique
+  salaryType                  String // "bulanan" | "harian"
+  baseSalary                  Int
   // Same override semantics as Site.bpjsKesehatanOverride/
   // bpjsKetenagakerjaanOverride — fixes BPJS for everyone in this posisi
   // at once. Precedence: personal (Employee) > tempat kerja (Site) >
   // posisi (Position) > automatic formula.
   bpjsKesehatanOverride       Int?
   bpjsKetenagakerjaanOverride Int?
-  employees        Employee[]
-  latenessBrackets LatenessBracket[]
+  employees                   Employee[]
+  latenessBrackets            LatenessBracket[]
 }
 
 model Client {
@@ -334,24 +334,24 @@ model AllowancePayment {
 }
 
 model AttendanceRecord {
-  id                String   @id @default(cuid())
+  id                String        @id @default(cuid())
   employeeId        String
-  employee          Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employee          Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   date              DateTime
   status            String // "Hadir" | "Izin" | "Sakit" | "Cuti" | "Alpha" | "Hari Libur" (Izin/Sakit/Cuti all count as paid leave — see isLeaveStatus in lib/payroll.ts)
   checkIn           String?
   checkOut          String?
   scheduledCheckIn  String?
   scheduledCheckOut String?
-  lateMin           Int      @default(0)
-  overtimeHours     Int      @default(0)
+  lateMin           Int           @default(0)
+  overtimeHours     Int           @default(0)
   location          String?
   // Set when the day was filled in automatically from an approved
   // LeaveRequest — so rejecting/editing/deleting that request removes
   // exactly the days it added, never ones imported or typed by hand.
   leaveRequestId    String?
   leaveRequest      LeaveRequest? @relation(fields: [leaveRequestId], references: [id], onDelete: SetNull)
-  createdAt         DateTime @default(now())
+  createdAt         DateTime      @default(now())
 
   @@unique([employeeId, date])
   @@index([date])
@@ -359,15 +359,15 @@ model AttendanceRecord {
 }
 
 model LeaveRequest {
-  id         String   @id @default(cuid())
+  id         String             @id @default(cuid())
   employeeId String
-  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employee   Employee           @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   type       String // "Cuti Tahunan" | "Sakit" | "Melahirkan" | "Lainnya"
   startDate  DateTime
   endDate    DateTime
   reason     String
-  status     String   @default("menunggu") // "menunggu" | "disetujui" | "ditolak"
-  createdAt  DateTime @default(now())
+  status     String             @default("menunggu") // "menunggu" | "disetujui" | "ditolak"
+  createdAt  DateTime           @default(now())
   attendance AttendanceRecord[]
 
   @@index([employeeId])
@@ -433,7 +433,7 @@ model InvoiceBj {
   dueDate         DateTime
   docHandoverDate DateTime? // tanggal dokumen invoice fisik diserahkan ke klien
   withPpn         Boolean         @default(true)
-  ppnPercent      Int       @default(11) // carried over from the MBP it was made from (PPN rate can differ)
+  ppnPercent      Int             @default(11) // carried over from the MBP it was made from (PPN rate can differ)
   jobTitle        String? // judul pekerjaan/proyek yang ditagihkan
   discountDesc    String? // keterangan diskon, mis. "Diskon pelanggan lama"
   discountPercent Int             @default(0) // 0-100, persen dari subtotal
@@ -635,6 +635,9 @@ model Mbp {
   signerName       String?
   withPpn          Boolean      @default(true)
   ppnPercent       Int          @default(11) // manual tax rate, only applied when withPpn
+  ongkir           Int          @default(0) // ongkos kirim, baris ONGKIR di lembar budgeting plan
+  dllPercent       Int          @default(10) // "DLL" — biaya lain-lain dalam persen dari total
+  reqNo            String? // nomor request sumber (RQ.WSP.xxx), diturunkan dari request yang ditarik
   status           String       @default("draft") // "draft" | "terkirim" | "disetujui_klien" | "ditolak_klien" | "dibatalkan"
   items            MbpItem[]
   requests         MbpRequest[]
@@ -648,13 +651,16 @@ model Mbp {
 }
 
 model MbpItem {
-  id    String @id @default(cuid())
-  mbpId String
-  mbp   Mbp    @relation(fields: [mbpId], references: [id], onDelete: Cascade)
-  desc  String
-  qty   Int
-  cost  Int // internal, tidak pernah dicetak di dokumen ke klien
-  price Int // harga jual bermarkup — yang dicetak, dan yang jadi InvoiceBjItem.price saat konversi
+  id        String  @id @default(cuid())
+  mbpId     String
+  mbp       Mbp     @relation(fields: [mbpId], references: [id], onDelete: Cascade)
+  desc      String
+  qty       Int
+  spec      String? // spesifikasi barang
+  unit      String? // satuan
+  otherCost Int     @default(0) // biaya lain-lain per baris
+  cost      Int // internal, tidak pernah dicetak di dokumen ke klien
+  price     Int // harga jual bermarkup — yang dicetak, dan yang jadi InvoiceBjItem.price saat konversi
 }
 
 // ── CRM (marketing pipeline) ────────────────────────────────────────────

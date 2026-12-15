@@ -53,6 +53,7 @@ const PRINT_SOURCES: { prefix: string; pages: string[]; denyRoles?: Role[] }[] =
   // EMPLOYEE gets /mbp only for their own permintaan barang, never the
   // MBP/penawaran documents themselves.
   { prefix: "/print/mbp/", pages: ["/mbp"], denyRoles: ["EMPLOYEE"] },
+  { prefix: "/print/mbp-budget/", pages: ["/mbp"], denyRoles: ["EMPLOYEE"] },
   { prefix: "/print/inventory-request/", pages: ["/gudang"] },
   // The requisition form is also open to EMPLOYEE (their own requests only —
   // the page itself filters), unlike the MBP/penawaran documents above.

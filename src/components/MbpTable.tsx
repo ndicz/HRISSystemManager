@@ -11,7 +11,7 @@ import { EditMbpDialog } from "@/components/EditMbpDialog";
 import type { ClientOption } from "@/components/ClientCombobox";
 import { formatActionError } from "@/lib/errors";
 
-type PendingRequest = { id: string; itemName: string; unit: string; qty: number; cost: number; requesterName: string };
+type PendingRequest = { id: string; itemName: string; unit: string; qty: number; cost: number; requesterName: string; reqNo?: string | null; projectTitle?: string | null };
 
 type MbpRow = {
   id: string;
@@ -26,7 +26,8 @@ type MbpRow = {
   ppnPercent: number;
   status: string;
   invoiceBjId: string | null;
-  items: { desc: string; qty: number; cost: number; price: number }[];
+  items: { desc: string; spec?: string | null; unit?: string | null; otherCost?: number; qty: number; cost: number; price: number }[];
+  ongkir?: number; dllPercent?: number; reqNo?: string | null;
 };
 
 const STATUS_TAG: Record<string, string> = {
@@ -100,7 +101,8 @@ function RowActions({ mbp, clients, siteNames, pendingRequests, onChanged }: { m
         </button>
       )}
       {mbp.invoiceBjId && <span className="tag tag-accent">Sudah jadi Invoice</span>}
-      <a className="btn btn-ghost" href={`${BASE_PATH}/print/mbp/${mbp.id}`} target="_blank" rel="noopener noreferrer">Cetak</a>
+      <a className="btn btn-ghost" href={`${BASE_PATH}/print/mbp-budget/${mbp.id}`} target="_blank" rel="noopener noreferrer">Cetak budget</a>
+      <a className="btn btn-ghost" href={`${BASE_PATH}/print/mbp/${mbp.id}`} target="_blank" rel="noopener noreferrer">Cetak penawaran</a>
       {canCancel && (
         <button type="button" className="btn btn-ghost" disabled={cancelPending} onClick={() => run(() => cancelMbp(mbp.id), startCancel, `Batalkan MBP "${mbp.mbpNo}"?`)}>
           Batalkan

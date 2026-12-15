@@ -33,6 +33,7 @@ export function PrintDocumentInner({
   meta,
   signLeftLabel,
   signLeftName,
+  signMidLabel,
   signRightLabel = "Hormat kami",
   signRightName,
   pageBreak = false,
@@ -42,6 +43,7 @@ export function PrintDocumentInner({
   meta: ReactNode;
   signLeftLabel: string;
   signLeftName: string;
+  signMidLabel?: string;
   signRightLabel?: string;
   signRightName?: string;
   pageBreak?: boolean;
@@ -62,6 +64,12 @@ export function PrintDocumentInner({
           {signLeftLabel}
           <div className="sign-line">{signLeftName}</div>
         </div>
+        {signMidLabel && (
+          <div className="sign-box">
+            {signMidLabel}
+            <div className="sign-line">&nbsp;</div>
+          </div>
+        )}
         <div className="sign-box">
           {signRightLabel}
           <div className="sign-line">
@@ -84,6 +92,7 @@ export function PrintDocument({
   meta: ReactNode;
   signLeftLabel: string;
   signLeftName: string;
+  signMidLabel?: string;
   signRightLabel?: string;
   signRightName?: string;
   children: ReactNode;

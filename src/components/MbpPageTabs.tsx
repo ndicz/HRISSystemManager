@@ -21,7 +21,8 @@ type RequestRow = {
 type MbpRow = {
   id: string; mbpNo: string; clientId: string | null; clientNameManual: string | null; clientName: string;
   date: Date; jobTitle: string | null; signerName: string | null; withPpn: boolean; ppnPercent: number;
-  status: string; invoiceBjId: string | null; items: { desc: string; qty: number; cost: number; price: number }[];
+  status: string; invoiceBjId: string | null; items: { desc: string; spec?: string | null; unit?: string | null; otherCost?: number; qty: number; cost: number; price: number }[];
+  ongkir?: number; dllPercent?: number; reqNo?: string | null;
 };
 type ItemOption = { id: string; name: string; unit: string; price: number };
 
