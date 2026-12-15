@@ -32,10 +32,13 @@ function markupPercentOf(cost: number, price: number): number {
 }
 
 export function CreateMbpDialog({
-  clients, siteNames, pendingRequests, onSuccess,
+  clients, siteNames, pendingRequests, onSuccess, initialRequestIds, triggerLabel,
 }: {
   clients: ClientOption[]; siteNames: string[]; pendingRequests: PendingRequest[];
   onSuccess?: () => void;
+  // Opened from a request row: that request's items come pre-filled.
+  initialRequestIds?: string[];
+  triggerLabel?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -45,6 +48,7 @@ export function CreateMbpDialog({
   const formRef = useRef<HTMLFormElement>(null);
 
   const [clientId, setClientId] = useState("");
+  const [presetTitle, setPresetTitle] = useState("");
 
   const [rows, setRows] = useState<ItemRow[]>([emptyRow()]);
   const requestGroups = (() => {
@@ -114,7 +118,21 @@ export function CreateMbpDialog({
 
   return (
     <>
-      <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>+ Buat MBP</button>
+      <button
+        type="button"
+        className={initialRequestIds ? "btn btn-ghost" : "btn btn-primary"}
+        onClick={() => {
+          if (initialRequestIds) {
+            const picked = pendingRequests.filter((r) => initialRequestIds.includes(r.id));
+            setRows(picked.map((req) => ({ rowId: nextRowId++, desc: req.itemName, spec: "", unit: req.unit, otherCost: 0, qty: req.qty, cost: req.cost, price: req.cost, priceRev: 0, sourceRequestId: req.id })));
+            setPresetTitle(picked[0]?.projectTitle ?? "");
+            setFormKey((k) => k + 1);
+          }
+          setOpen(true);
+        }}
+      >
+        {triggerLabel ?? "+ Buat MBP"}
+      </button>
       {open && (
         <div className="dialog-backdrop" onClick={() => setOpen(false)}>
           <div className="dialog" style={{ width: "min(640px, 100%)" }} onClick={(e) => e.stopPropagation()}>
@@ -127,7 +145,7 @@ export function CreateMbpDialog({
 
               <div className="field">
                 <label htmlFor="mbp-jobTitle">Nama pekerjaan (opsional)</label>
-                <input className="input" id="mbp-jobTitle" name="jobTitle" placeholder="mis. Pengadaan AC ruang rawat inap" />
+                <input className="input" id="mbp-jobTitle" name="jobTitle" defaultValue={presetTitle} placeholder="mis. Pengadaan AC ruang rawat inap" />
               </div>
 
               {pendingRequests.length > 0 && (
