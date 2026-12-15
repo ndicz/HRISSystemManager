@@ -21,16 +21,17 @@ export default async function MbpPrintPage({ params }: { params: Promise<{ id: s
 
   return (
     <PrintDocument
-      title={mbp.mbpNo}
-      docTitle="Material Budget Plan (Penawaran)"
+      // The client-facing document never says "MBP" (internal term) — not in
+      // the heading, the browser/PDF title or the details below.
+      title={`Penawaran - ${clientName}`}
+      docTitle="Penawaran"
       meta={
         <>
           Kepada: <strong>{clientName}</strong>
           <br />
           {clientAddress}
           <br />
-          No. MBP: <strong>{mbp.mbpNo}</strong>
-          {mbp.jobTitle && <><br />Nama Pekerjaan: <strong>{mbp.jobTitle}</strong></>}
+          {mbp.jobTitle && <>Nama Pekerjaan: <strong>{mbp.jobTitle}</strong></>}
           <br />
           Tanggal: {mbp.date.toLocaleDateString("id-ID")}
         </>
