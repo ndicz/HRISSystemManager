@@ -28,7 +28,7 @@ type ItemOption = { id: string; name: string; unit: string; price: number };
 
 const TABS = ["permintaan", "mbp"] as const;
 type Tab = (typeof TABS)[number];
-const TAB_LABEL: Record<Tab, string> = { permintaan: "Permintaan", mbp: "MBP / Penawaran" };
+const TAB_LABEL: Record<Tab, string> = { permintaan: "MBP", mbp: "Penawaran" };
 
 export function MbpPageTabs({
   requests: initialRequests, mbps: initialMbps, items, employees, siteNames, clients,
@@ -96,17 +96,23 @@ export function MbpPageTabs({
       {tab === "permintaan" && (
         <div className="card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-3)" }}>
-            <div className="card-kicker">Permintaan Barang</div>
+            <div className="card-kicker">Request masuk</div>
             <MbpRequestForm items={items} employees={employees} siteNames={siteNames} onSuccess={refreshAll} />
           </div>
-          <MbpRequestTable requests={requests} onChanged={refreshAll} />
+          <MbpRequestTable
+            requests={requests}
+            onChanged={refreshAll}
+            renderActions={(rows) => (
+              <CreateMbpDialog clients={clients} siteNames={siteNames} pendingRequests={availableForMbp} onSuccess={refreshAll} initialRequestIds={rows.map((r) => r.id)} triggerLabel="Buat MBP" />
+            )}
+          />
         </div>
       )}
 
       {tab === "mbp" && (
         <div className="card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-3)" }}>
-            <div className="card-kicker">MBP / Penawaran</div>
+            <div className="card-kicker">Penawaran</div>
             <CreateMbpDialog clients={clients} siteNames={siteNames} pendingRequests={availableForMbp} onSuccess={refreshAll} />
           </div>
           <MbpTable mbps={mbps} clients={clients} siteNames={siteNames} pendingRequests={availableForMbp} onChanged={refreshAll} />

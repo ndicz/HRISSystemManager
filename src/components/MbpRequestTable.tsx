@@ -2,8 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { decideMbpRequest } from "@/app/(app)/mbp/actions";
-import { formatRp } from "@/lib/payroll";
+import { rejectMbpRequests } from "@/app/(app)/mbp/actions";
 import { formatActionError } from "@/lib/errors";
 import { BASE_PATH } from "@/lib/basePath";
 
@@ -31,7 +30,7 @@ const STATUS_LABEL: Record<string, string> = { menunggu: "Menunggu", disetujui: 
 // CreateMbpDialog) is what approves it now. This table only offers Tolak,
 // for requests that should never become an MBP at all (duplicate, wrong
 // item, etc.).
-function RejectButton({ id, onChanged }: { id: string; onChanged?: () => void }) {
+function RejectButton({ ids, onChanged }: { ids: string[]; onChanged?: () => void }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
@@ -42,7 +41,7 @@ function RejectButton({ id, onChanged }: { id: string; onChanged?: () => void })
     setError("");
     startTransition(async () => {
       try {
-        await decideMbpRequest(id, "ditolak", reason);
+        await rejectMbpRequests(ids, reason);
         setDrafting(false);
         setReason("");
         if (onChanged) onChanged(); else router.refresh();
@@ -85,9 +84,14 @@ function RejectButton({ id, onChanged }: { id: string; onChanged?: () => void })
   );
 }
 
-// A requester's own list: one line per request form (all its items listed
-// together), no prices — not one line per item.
-function GroupedRequestList({ requests }: { requests: RequestRow[] }) {
+// One line per request form (all its items listed together), no prices —
+// the real prices are filled in later, in the MBP itself.
+function GroupedRequestList({
+  requests, office, onChanged, renderActions,
+}: {
+  requests: RequestRow[]; office: boolean; onChanged?: () => void;
+  renderActions?: (rows: RequestRow[]) => React.ReactNode;
+}) {
   const groups = new Map<string, RequestRow[]>();
   for (const r of requests) {
     const key = r.reqNo ?? r.id;
@@ -101,7 +105,7 @@ function GroupedRequestList({ requests }: { requests: RequestRow[] }) {
             <th>Tanggal</th>
             <th>No. Request / Project</th>
             <th>Barang</th>
-            <th>Tempat kerja</th>
+            {office && <th>Peminta</th>}
             <th>Status</th>
             <th></th>
           </tr>
@@ -109,25 +113,36 @@ function GroupedRequestList({ requests }: { requests: RequestRow[] }) {
         <tbody>
           {[...groups.entries()].map(([key, rows]) => {
             const first = rows[0];
-            const status = rows.some((r) => r.status === "menunggu") ? "menunggu" : rows.every((r) => r.status === "ditolak") ? "ditolak" : "disetujui";
+            const waiting = rows.filter((r) => r.status === "menunggu");
+            const status = waiting.length > 0 ? "menunggu" : rows.every((r) => r.status === "ditolak") ? "ditolak" : "disetujui";
+            const inMbp = rows.some((r) => r.mbpId);
             return (
               <tr key={key}>
                 <td className="text-muted">{first.createdAt.toLocaleDateString("id-ID")}</td>
                 <td>
                   <div style={{ fontWeight: 600, fontSize: 12 }}>{first.reqNo ?? "-"}</div>
-                  {first.projectTitle && <div style={{ fontSize: 12 }}>{first.projectTitle}</div>}
+                  {(first.projectTitle || first.siteName) && <div style={{ fontSize: 12 }}>{first.projectTitle || first.siteName}</div>}
                 </td>
                 <td>
                   {rows.map((r) => (
                     <div key={r.id}>{r.itemName} &mdash; {r.qty} {r.unit}{r.note ? <span className="text-muted"> ({r.note})</span> : null}</div>
                   ))}
                 </td>
-                <td className="text-muted">{first.siteName || "-"}</td>
+                {office && <td>{first.requesterName}</td>}
                 <td>
-                  <span className={STATUS_TAG[status]}>{STATUS_LABEL[status]}</span>
+                  <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
+                    <span className={STATUS_TAG[status]}>{STATUS_LABEL[status]}</span>
+                    {office && inMbp && <span className="tag tag-outline">Sudah di MBP</span>}
+                  </span>
                   {first.decisionNote && <div style={{ fontSize: 11, opacity: 0.6 }}>&ldquo;{first.decisionNote}&rdquo;</div>}
                 </td>
-                <td><a href={`${BASE_PATH}/print/requisition/${first.id}`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">Cetak form</a></td>
+                <td>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)", whiteSpace: "nowrap" }}>
+                    <a href={`${BASE_PATH}/print/requisition/${first.id}`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">Cetak form</a>
+                    {office && waiting.length > 0 && renderActions?.(waiting)}
+                    {office && waiting.length > 0 && <RejectButton ids={waiting.map((r) => r.id)} onChanged={onChanged} />}
+                  </span>
+                </td>
               </tr>
             );
           })}
@@ -138,57 +153,13 @@ function GroupedRequestList({ requests }: { requests: RequestRow[] }) {
 }
 
 export function MbpRequestTable({
-  requests, showDecisions = true, hideCost = false, onChanged,
+  requests, showDecisions = true, hideCost = false, onChanged, renderActions,
 }: {
   requests: RequestRow[]; showDecisions?: boolean; hideCost?: boolean; onChanged?: () => void;
+  renderActions?: (rows: RequestRow[]) => React.ReactNode;
 }) {
   if (requests.length === 0) {
     return <p style={{ fontSize: 13, opacity: 0.6 }}>Belum ada permintaan barang.</p>;
   }
-  if (hideCost) return <GroupedRequestList requests={requests} />;
-
-  return (
-    <div style={{ overflowX: "auto" }}>
-      <table className="table">
-        <thead>
-          <tr>
-            <th>Tanggal</th>
-            <th>No. Request / Project</th>
-            <th>Barang</th>
-            <th>Jumlah</th>
-            {!hideCost && <th>Cost</th>}
-            <th>Peminta</th>
-            <th>Tempat kerja</th>
-            <th>Status</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {requests.map((r) => (
-            <tr key={r.id}>
-              <td className="text-muted">{r.createdAt.toLocaleDateString("id-ID")}</td>
-              <td>
-                {r.reqNo ? <div style={{ fontWeight: 600, fontSize: 12 }}>{r.reqNo}</div> : <div className="text-muted" style={{ fontSize: 12 }}>-</div>}
-                {r.projectTitle && <div style={{ fontSize: 12 }}>{r.projectTitle}</div>}
-                <a href={`${BASE_PATH}/print/requisition/${r.id}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12 }}>Cetak form</a>
-              </td>
-              <td>{r.itemName}</td>
-              <td>{r.qty} {r.unit}</td>
-              {!hideCost && <td>{formatRp(r.cost * r.qty)}</td>}
-              <td>{r.requesterName}</td>
-              <td className="text-muted">{r.siteName || "-"}</td>
-              <td>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                  <span className={STATUS_TAG[r.status]}>{STATUS_LABEL[r.status]}</span>
-                  {r.mbpId && <span className="tag tag-outline">Sudah di MBP</span>}
-                  {r.decisionNote && <span style={{ fontSize: 11, opacity: 0.6 }}>&ldquo;{r.decisionNote}&rdquo;</span>}
-                </span>
-              </td>
-              <td>{showDecisions && r.status === "menunggu" && <RejectButton id={r.id} onChanged={onChanged} />}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+  return <GroupedRequestList requests={requests} office={showDecisions && !hideCost} onChanged={onChanged} renderActions={renderActions} />;
 }

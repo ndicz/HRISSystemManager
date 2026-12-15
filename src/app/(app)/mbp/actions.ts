@@ -93,6 +93,21 @@ export async function decideMbpRequest(id: string, decision: "disetujui" | "dito
   revalidatePath("/mbp");
 }
 
+// Tolak a whole request form at once (every still-waiting item in it).
+export async function rejectMbpRequests(ids: string[], note?: string) {
+  const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
+  if (ids.length === 0) return;
+  const res = await db.mbpRequest.updateMany({
+    where: { id: { in: ids }, status: "menunggu" },
+    data: { status: "ditolak", decidedAt: new Date(), decisionNote: note?.trim() || null },
+  });
+  if (res.count === 0) throw new UserError("Permintaan ini sudah diputuskan sebelumnya.");
+  await db.auditLog.create({
+    data: { userId: session.user.id, action: "mbpRequest.ditolak", entity: "MbpRequest", entityId: ids[0], detail: `${res.count} barang` },
+  });
+  revalidatePath("/mbp");
+}
+
 type MbpItemInput = { desc: string; spec: string | null; unit: string | null; qty: number; cost: number; otherCost: number; price: number; sourceRequestId: string | null };
 
 // Item rows are desc{i}/qty{i}/cost{i}/price{i}, same indexed-FormData shape
