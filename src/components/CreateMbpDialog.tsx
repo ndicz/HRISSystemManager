@@ -169,7 +169,7 @@ export function CreateMbpDialog({
                 </div>
               )}
 
-              <MbpItemRows rows={rows} updateRow={updateRow} removeRow={removeRow} addRow={addRow} allowAdd={!fromRequest} />
+              <MbpItemRows rows={rows} updateRow={updateRow} removeRow={removeRow} addRow={addRow} locked={fromRequest} />
 
               <label className="field" style={{ display: "flex", alignItems: "center", gap: 8, flexDirection: "row", marginBottom: 0 }}>
                 <input type="checkbox" name="withPpn" checked={withPpn} onChange={(e) => setWithPpn(e.target.checked)} style={{ width: "auto" }} />
