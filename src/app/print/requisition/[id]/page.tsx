@@ -19,10 +19,10 @@ export default async function RequisitionPrintPage({ params }: { params: Promise
   const rows = first.reqNo
     ? await db.mbpRequest.findMany({
         where: { reqNo: first.reqNo, ...(session?.user?.role === "EMPLOYEE" ? { createdById: session.user.id } : {}) },
-        select: { id: true, itemName: true, unit: true, qty: true, stockQty: true, note: true },
+        select: { id: true, itemName: true, unit: true, qty: true, note: true },
         orderBy: { createdAt: "asc" },
       })
-    : [{ id: first.id, itemName: first.itemName, unit: first.unit, qty: first.qty, stockQty: first.stockQty, note: first.note }];
+    : [{ id: first.id, itemName: first.itemName, unit: first.unit, qty: first.qty, note: first.note }];
 
   const cell = { fontFamily: "system-ui, sans-serif" } as const;
 
@@ -64,7 +64,6 @@ export default async function RequisitionPrintPage({ params }: { params: Promise
             <th style={{ width: 36 }}>No</th>
             <th>Description</th>
             <th>Unit</th>
-            <th>Stock</th>
             <th>Request</th>
             <th style={{ textAlign: "left" }}>Remarks</th>
           </tr>
@@ -75,7 +74,6 @@ export default async function RequisitionPrintPage({ params }: { params: Promise
               <td style={cell}>{i + 1}</td>
               <td>{r.itemName}</td>
               <td style={cell}>{r.unit}</td>
-              <td style={cell}>{r.stockQty || "-"}</td>
               <td style={cell}>{r.qty}</td>
               <td style={{ ...cell, textAlign: "left" }}>{r.note ?? ""}</td>
             </tr>

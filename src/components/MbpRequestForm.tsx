@@ -34,8 +34,8 @@ export function MbpRequestForm({
   // Each row is an item from the Gudang catalog (cost filled in
   // automatically) or one bought from outside (typed by hand). Neither
   // touches Gudang stock — purely for the quotation to the client.
-  type Row = { key: number; itemId: string; name: string; unit: string; stock: number; qty: number; cost: number; note: string };
-  const blankRow = (key: number): Row => ({ key, itemId: "", name: "", unit: "", stock: 0, qty: 1, cost: 0, note: "" });
+  type Row = { key: number; itemId: string; name: string; unit: string; qty: number; cost: number; note: string };
+  const blankRow = (key: number): Row => ({ key, itemId: "", name: "", unit: "", qty: 1, cost: 0, note: "" });
   const [rows, setRows] = useState<Row[]>([blankRow(1)]);
   const [nextKey, setNextKey] = useState(2);
   const updateRow = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -62,7 +62,7 @@ export function MbpRequestForm({
   const showCost = !hidePrice;
   const rowGrid: React.CSSProperties = {
     display: "grid", gap: 6, alignItems: "center",
-    gridTemplateColumns: `28px minmax(240px,3fr) 80px 64px 72px ${showCost ? "120px " : ""}minmax(140px,1.3fr) 32px`,
+    gridTemplateColumns: `28px minmax(240px,3fr) 80px 72px ${showCost ? "120px " : ""}minmax(140px,1.3fr) 32px`,
   };
 
   function resetFields() {
@@ -125,7 +125,7 @@ export function MbpRequestForm({
                 <div style={{ overflowX: "auto" }}>
                 <div style={{ display: "grid", gap: 6, minWidth: showCost ? 760 : 640 }}>
                   <div style={{ ...rowGrid, fontSize: 11, opacity: 0.7 }}>
-                    <span>No</span><span>Barang</span><span>Satuan</span><span>Stok</span><span>Jumlah</span>
+                    <span>No</span><span>Barang</span><span>Satuan</span><span>Jumlah</span>
                     {showCost && <span>Harga asli</span>}<span>Remarks</span><span />
                   </div>
                   {rows.map((r, idx) => {
@@ -152,7 +152,6 @@ export function MbpRequestForm({
                           }}
                         />
                         <input className="input" name={`unit${i}`} aria-label={`Satuan ${i}`} value={r.unit} readOnly={!!g} onChange={(e) => updateRow(r.key, { unit: e.target.value })} placeholder="Satuan" />
-                        <input className="input" aria-label={`Stok ${i}`} name={`stock${i}`} type="number" min={0} value={r.stock} onChange={(e) => updateRow(r.key, { stock: Math.max(0, parseInt(e.target.value, 10) || 0) })} />
                         <input className="input" aria-label={`Jumlah ${i}`} name={`qty${i}`} type="number" min={1} value={r.qty} onChange={(e) => updateRow(r.key, { qty: Math.max(1, parseInt(e.target.value, 10) || 1) })} />
                         {showCost && (g ? <span /> : <RupiahInput name={`cost${i}`} defaultValue={0} onValueChange={(v) => updateRow(r.key, { cost: v })} placeholder="0" />)}
                         <input className="input" aria-label={`Remarks ${i}`} name={`note${i}`} value={r.note} onChange={(e) => updateRow(r.key, { note: e.target.value })} placeholder="Kondisi / alasan" />
