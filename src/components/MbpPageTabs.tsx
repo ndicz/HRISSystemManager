@@ -16,6 +16,7 @@ type RequestRow = {
   id: string; itemName: string; unit: string; qty: number; cost: number;
   requesterName: string; siteName: string | null; note: string | null;
   status: string; decisionNote: string | null; mbpId: string | null; createdAt: Date;
+  reqNo?: string | null; projectTitle?: string | null;
 };
 type MbpRow = {
   id: string; mbpNo: string; clientId: string | null; clientNameManual: string | null; clientName: string;

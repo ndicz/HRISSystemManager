@@ -54,6 +54,9 @@ const PRINT_SOURCES: { prefix: string; pages: string[]; denyRoles?: Role[] }[] =
   // MBP/penawaran documents themselves.
   { prefix: "/print/mbp/", pages: ["/mbp"], denyRoles: ["EMPLOYEE"] },
   { prefix: "/print/inventory-request/", pages: ["/gudang"] },
+  // The requisition form is also open to EMPLOYEE (their own requests only —
+  // the page itself filters), unlike the MBP/penawaran documents above.
+  { prefix: "/print/requisition/", pages: ["/mbp"] },
 ];
 
 // The office side of /mbp (MBP/penawaran, approving requests) — EMPLOYEE

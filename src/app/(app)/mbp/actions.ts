@@ -5,20 +5,25 @@ import { db } from "@/lib/db";
 import { requireAccess } from "@/lib/authz";
 import { MBP_OFFICE_DENY } from "@/lib/rbac";
 import { revalidatePath } from "next/cache";
-import { nextMbpNo, nextInvoiceBjNo, retryOnDuplicateNumber } from "@/lib/docNumber";
+import { nextMbpNo, nextInvoiceBjNo, nextRequestNo, retryOnDuplicateNumber } from "@/lib/docNumber";
 import { findOrCreateClientByName } from "@/app/(app)/klien/actions";
 
-// Field request for an item — pending office approval. Deliberately doesn't
-// touch anything else yet (no Mbp created here); same reasoning as
-// Gudang's requestItem: this only records that someone asked.
+// A requisition form: header (project title, site, division, building,
+// who asked) plus several item rows (item{i}: itemId{i} or itemName{i}/
+// unit{i}, stock{i}, qty{i}, cost{i}, note{i}). Each row is stored as its
+// own MbpRequest, all sharing one generated request number, so the rest of
+// the flow (pulling items into an MBP one by one) works as before.
+// Deliberately doesn't touch anything else yet (no Mbp created here).
 export async function addMbpRequest(formData: FormData) {
   const session = await requireAccess("/mbp");
 
-  const itemId = String(formData.get("itemId") ?? "").trim() || null;
-  const qty = Math.max(1, parseInt(String(formData.get("qty") ?? "1"), 10) || 1);
-  let requesterName = String(formData.get("requesterName") ?? "").trim();
+  const projectTitle = String(formData.get("projectTitle") ?? "").trim();
+  const toDept = String(formData.get("toDept") ?? "").trim() || "Purch WSP";
   const siteName = String(formData.get("siteName") ?? "").trim() || null;
-  const note = String(formData.get("note") ?? "").trim() || null;
+  const division = String(formData.get("division") ?? "").trim() || null;
+  const buildingName = String(formData.get("buildingName") ?? "").trim() || null;
+  let requesterName = String(formData.get("requesterName") ?? "").trim();
+  if (!projectTitle) throw new UserError("Judul project wajib diisi.");
 
   // A field employee's own account can only ever request as themselves —
   // re-derive from their linked Employee server-side rather than trusting
@@ -31,32 +36,45 @@ export async function addMbpRequest(formData: FormData) {
   }
   if (!requesterName) throw new UserError("Nama peminta wajib diisi.");
 
-  let itemName: string;
-  let unit: string;
-  let cost: number;
-
-  if (itemId) {
-    const item = await db.inventoryItem.findUnique({ where: { id: itemId } });
-    if (!item) throw new UserError("Barang tidak ditemukan.");
-    itemName = item.name;
-    unit = item.unit;
-    cost = item.price;
-  } else {
-    itemName = String(formData.get("itemName") ?? "").trim();
-    unit = String(formData.get("unit") ?? "").trim() || "unit";
-    cost = Math.max(0, parseInt(String(formData.get("cost") ?? "0"), 10) || 0);
-    if (!itemName) throw new UserError("Nama barang wajib diisi.");
+  type Row = { itemId: string | null; itemName: string; unit: string; qty: number; stockQty: number; cost: number; note: string | null };
+  const rows: Row[] = [];
+  for (let i = 1; formData.has(`qty${i}`); i++) {
+    const itemId = String(formData.get(`itemId${i}`) ?? "").trim() || null;
+    const qty = Math.max(1, parseInt(String(formData.get(`qty${i}`) ?? "1"), 10) || 1);
+    const stockQty = Math.max(0, parseInt(String(formData.get(`stock${i}`) ?? "0"), 10) || 0);
+    const note = String(formData.get(`note${i}`) ?? "").trim() || null;
+    if (itemId) {
+      const item = await db.inventoryItem.findUnique({ where: { id: itemId } });
+      if (!item) throw new UserError("Barang tidak ditemukan.");
+      rows.push({ itemId, itemName: item.name, unit: item.unit, qty, stockQty, cost: item.price, note });
+    } else {
+      const itemName = String(formData.get(`itemName${i}`) ?? "").trim();
+      if (!itemName) continue; // an untouched blank row
+      const unit = String(formData.get(`unit${i}`) ?? "").trim() || "unit";
+      const cost = Math.max(0, parseInt(String(formData.get(`cost${i}`) ?? "0"), 10) || 0);
+      rows.push({ itemId: null, itemName, unit, qty, stockQty, cost, note });
+    }
   }
+  if (rows.length === 0) throw new UserError("Minimal 1 barang wajib diisi.");
 
-  const request = await db.mbpRequest.create({
-    data: { itemId, itemName, unit, qty, cost, requesterName, siteName, note, createdById: session.user.id },
+  const reqNo = await db.$transaction(async (tx) => {
+    // One at a time, so two people saving together can't get the same number.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(7101)`;
+    const no = await nextRequestNo(tx);
+    await tx.mbpRequest.createMany({
+      data: rows.map((r) => ({
+        ...r, reqNo: no, projectTitle, toDept, division, buildingName, requesterName, siteName, createdById: session.user.id,
+      })),
+    });
+    return no;
   });
 
   await db.auditLog.create({
-    data: { userId: session.user.id, action: "mbpRequest.create", entity: "MbpRequest", entityId: request.id, detail: JSON.stringify({ itemName, qty, requesterName }) },
+    data: { userId: session.user.id, action: "mbpRequest.create", entity: "MbpRequest", entityId: reqNo, detail: JSON.stringify({ projectTitle, items: rows.length, requesterName }) },
   });
 
   revalidatePath("/mbp");
+  return reqNo;
 }
 
 export async function decideMbpRequest(id: string, decision: "disetujui" | "ditolak", note?: string) {

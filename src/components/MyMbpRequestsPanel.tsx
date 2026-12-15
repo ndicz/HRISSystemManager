@@ -9,6 +9,7 @@ type RequestRow = {
   id: string; itemName: string; unit: string; qty: number; cost: number;
   requesterName: string; siteName: string | null; note: string | null;
   status: string; decisionNote: string | null; mbpId: string | null; createdAt: Date;
+  reqNo?: string | null; projectTitle?: string | null;
 };
 type ItemOption = { id: string; name: string; unit: string; price: number };
 
