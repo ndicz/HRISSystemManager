@@ -86,6 +86,58 @@ function RejectButton({ id, onChanged }: { id: string; onChanged?: () => void })
   );
 }
 
+// A requester's own list: one line per request form (all its items listed
+// together), no prices — not one line per item.
+function GroupedRequestList({ requests }: { requests: RequestRow[] }) {
+  const groups = new Map<string, RequestRow[]>();
+  for (const r of requests) {
+    const key = r.reqNo ?? r.id;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  return (
+    <div style={{ overflowX: "auto" }}>
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Tanggal</th>
+            <th>No. Request / Project</th>
+            <th>Barang</th>
+            <th>Tempat kerja</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {[...groups.entries()].map(([key, rows]) => {
+            const first = rows[0];
+            const status = rows.some((r) => r.status === "menunggu") ? "menunggu" : rows.every((r) => r.status === "ditolak") ? "ditolak" : "disetujui";
+            return (
+              <tr key={key}>
+                <td className="text-muted">{first.createdAt.toLocaleDateString("id-ID")}</td>
+                <td>
+                  <div style={{ fontWeight: 600, fontSize: 12 }}>{first.reqNo ?? "-"}</div>
+                  {first.projectTitle && <div style={{ fontSize: 12 }}>{first.projectTitle}</div>}
+                </td>
+                <td>
+                  {rows.map((r) => (
+                    <div key={r.id}>{r.itemName} &mdash; {r.qty} {r.unit}{r.note ? <span className="text-muted"> ({r.note})</span> : null}</div>
+                  ))}
+                </td>
+                <td className="text-muted">{first.siteName || "-"}</td>
+                <td>
+                  <span className={STATUS_TAG[status]}>{STATUS_LABEL[status]}</span>
+                  {first.decisionNote && <div style={{ fontSize: 11, opacity: 0.6 }}>&ldquo;{first.decisionNote}&rdquo;</div>}
+                </td>
+                <td><a href={`${BASE_PATH}/print/requisition/${first.id}`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">Cetak form</a></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function MbpRequestTable({
   requests, showDecisions = true, hideCost = false, onChanged,
 }: {
@@ -94,6 +146,7 @@ export function MbpRequestTable({
   if (requests.length === 0) {
     return <p style={{ fontSize: 13, opacity: 0.6 }}>Belum ada permintaan barang.</p>;
   }
+  if (hideCost) return <GroupedRequestList requests={requests} />;
 
   return (
     <div style={{ overflowX: "auto" }}>
