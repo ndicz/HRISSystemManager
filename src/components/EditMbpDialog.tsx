@@ -8,6 +8,7 @@ import { formatRp } from "@/lib/payroll";
 import { mbpPpnValue } from "@/lib/finance";
 import { mbpBudget } from "@/lib/mbpValue";
 import { RupiahInput } from "@/components/RupiahInput";
+import { MbpItemRows, type MbpItemRow } from "@/components/MbpItemRows";
 import { ClientCombobox, type ClientOption } from "@/components/ClientCombobox";
 import { formatActionError } from "@/lib/errors";
 import { submitForm } from "@/lib/submitForm";
@@ -17,7 +18,7 @@ type PendingRequest = { id: string; itemName: string; unit: string; qty: number;
 // priceRev only increments when price is set programmatically (typing a
 // markup %) — bumping it forces the RupiahInput below to remount and pick
 // up the new defaultValue. See CreateMbpDialog for the same pattern.
-type ItemRow = { rowId: number; desc: string; spec: string; unit: string; otherCost: number; qty: number; cost: number; price: number; priceRev: number; sourceRequestId: string | null };
+type ItemRow = MbpItemRow;
 
 let nextRowId = 1;
 
@@ -25,10 +26,6 @@ function emptyRow(): ItemRow {
   return { rowId: nextRowId++, desc: "", spec: "", unit: "", otherCost: 0, qty: 1, cost: 0, price: 0, priceRev: 0, sourceRequestId: null };
 }
 
-function markupPercentOf(cost: number, price: number): number {
-  if (cost <= 0) return 0;
-  return Math.round(((price - cost) / cost) * 100);
-}
 
 export type EditableMbp = {
   id: string;
@@ -42,6 +39,7 @@ export type EditableMbp = {
   items: { desc: string; spec?: string | null; unit?: string | null; otherCost?: number; qty: number; cost: number; price: number }[];
   ongkir?: number;
   dllPercent?: number;
+  reqNo?: string | null;
 };
 
 export function EditMbpDialog({ mbp, clients, siteNames, pendingRequests, onSuccess }: { mbp: EditableMbp; clients: ClientOption[]; siteNames: string[]; pendingRequests: PendingRequest[]; onSuccess?: () => void }) {
@@ -76,6 +74,7 @@ export function EditMbpDialog({ mbp, clients, siteNames, pendingRequests, onSucc
     for (const r of pendingRequests) m.set(r.reqNo ?? r.id, [...(m.get(r.reqNo ?? r.id) ?? []), r]);
     return [...m.entries()].map(([key, reqs]) => ({ key, reqs }));
   })();
+  const fromRequest = !!mbp.reqNo || rows.some((r) => r.sourceRequestId);
   const checkedRequestIds = new Set(rows.map((r) => r.sourceRequestId).filter(Boolean));
 
   const [ongkir, setOngkir] = useState(mbp.ongkir ?? 0);
@@ -128,7 +127,7 @@ export function EditMbpDialog({ mbp, clients, siteNames, pendingRequests, onSucc
       <button type="button" className="btn btn-ghost" onClick={() => setOpen(true)}>Edit</button>
       {open && (
         <div className="dialog-backdrop" onClick={() => setOpen(false)}>
-          <div className="dialog" style={{ width: "min(640px, 100%)" }} onClick={(e) => e.stopPropagation()}>
+          <div className="dialog" style={{ width: "min(1100px, 96vw)", maxHeight: "92vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
             <div className="dialog-title">Edit MBP &mdash; {mbp.mbpNo}</div>
             <form onSubmit={(e) => submitForm(e, handleSubmit)} style={{ display: "grid", gap: "var(--space-3)" }}>
               <div className="field">
@@ -163,64 +162,7 @@ export function EditMbpDialog({ mbp, clients, siteNames, pendingRequests, onSucc
                 </div>
               )}
 
-              <div className="field" style={{ marginBottom: 0 }}><label>Item</label></div>
-              {rows.map((row, idx) => {
-                const i = idx + 1;
-                return (
-                  <div key={row.rowId} style={{ display: "grid", gap: 4, padding: "var(--space-2)", background: "color-mix(in srgb, var(--color-text) 4%, transparent)", borderRadius: "var(--radius-md)" }}>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
-                      <input
-                        className="input" name={`desc${i}`} value={row.desc}
-                        onChange={(e) => updateRow(row.rowId, { desc: e.target.value })}
-                        placeholder={i === 1 ? "Nama item" : `Item ke-${i} (opsional)`}
-                        style={{ flex: "3 1 200px" }}
-                      />
-                      <input
-                        className="input" name={`qty${i}`} type="number" min={1} value={row.qty}
-                        onChange={(e) => updateRow(row.rowId, { qty: Math.max(1, parseInt(e.target.value, 10) || 1) })}
-                        placeholder="Qty"
-                        style={{ flex: "0 1 70px" }}
-                      />
-                      <button type="button" className="btn btn-ghost" onClick={() => removeRow(row.rowId)} disabled={rows.length <= 1} title="Hapus item" style={{ flexShrink: 0 }}>&times;</button>
-                    </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: "var(--space-2)" }}>
-                      <input className="input" name={`spec${i}`} value={row.spec} onChange={(e) => updateRow(row.rowId, { spec: e.target.value })} placeholder="Spesifikasi" />
-                      <input className="input" name={`unit${i}`} value={row.unit} onChange={(e) => updateRow(row.rowId, { unit: e.target.value })} placeholder="Satuan" />
-                      <RupiahInput name={`otherCost${i}`} defaultValue={row.otherCost} placeholder="Biaya lain-lain" onValueChange={(v) => updateRow(row.rowId, { otherCost: v })} />
-                    </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-2)" }}>
-                      <RupiahInput name={`cost${i}`} defaultValue={row.cost} placeholder="Harga asli (satuan)" onValueChange={(v) => updateRow(row.rowId, { cost: v })} />
-                      <RupiahInput
-                        key={`price-${row.rowId}-${row.priceRev}`}
-                        name={`price${i}`}
-                        defaultValue={row.price}
-                        placeholder="Harga jual"
-                        onValueChange={(v) => updateRow(row.rowId, { price: v })}
-                      />
-                    </div>
-                    <div style={{ maxWidth: 140 }}>
-                      <label htmlFor={`markup-${row.rowId}`} style={{ display: "block", fontSize: 12, marginBottom: 3, color: "color-mix(in srgb, var(--color-text) 70%, transparent)" }}>Markup %</label>
-                      <input
-                        className="input"
-                        id={`markup-${row.rowId}`}
-                        type="number"
-                        inputMode="numeric"
-                        placeholder="0"
-                        disabled={row.cost <= 0}
-                        value={markupPercentOf(row.cost, row.price)}
-                        onChange={(e) => {
-                          const pct = parseInt(e.target.value, 10) || 0;
-                          const newPrice = Math.round(row.cost * (1 + pct / 100));
-                          updateRow(row.rowId, { price: newPrice, priceRev: row.priceRev + 1 });
-                        }}
-                      />
-                    </div>
-                    {row.cost <= 0 && <p style={{ fontSize: 11, opacity: 0.55, margin: 0 }}>Isi cost dulu untuk hitung markup % otomatis.</p>}
-                    {row.sourceRequestId && <input type="hidden" name={`sourceRequestId${i}`} value={row.sourceRequestId} />}
-                  </div>
-                );
-              })}
-              <button type="button" className="btn btn-secondary" onClick={addRow} style={{ width: "fit-content" }}>+ Tambah item</button>
+              <MbpItemRows rows={rows} updateRow={updateRow} removeRow={removeRow} addRow={addRow} allowAdd={!fromRequest} />
 
               <label className="field" style={{ display: "flex", alignItems: "center", gap: 8, flexDirection: "row", marginBottom: 0 }}>
                 <input type="checkbox" name="withPpn" checked={withPpn} onChange={(e) => setWithPpn(e.target.checked)} style={{ width: "auto" }} />
