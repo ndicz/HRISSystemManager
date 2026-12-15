@@ -12,7 +12,7 @@ import { submitForm } from "@/lib/submitForm";
 type ItemOption = { id: string; name: string; unit: string; price: number };
 
 export function MbpRequestForm({
-  items, employees, siteNames, lockedRequesterName, onSuccess,
+  employees, lockedRequesterName, onSuccess,
 }: {
   items: ItemOption[]; employees: EmployeeOption[]; siteNames: string[];
   // Set when the submitting user is a logged-in field employee (role
@@ -41,20 +41,16 @@ export function MbpRequestForm({
   const updateRow = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const addRow = () => { setRows((rs) => [...rs, blankRow(nextKey)]); setNextKey((k) => k + 1); };
   const removeRow = (key: number) => setRows((rs) => (rs.length > 1 ? rs.filter((r) => r.key !== key) : rs));
-  const gudangItem = (id: string) => items.find((i) => i.id === id) ?? null;
 
   const [requesterMode, setRequesterMode] = useState<"pilih" | "manual">(employees.length > 0 ? "pilih" : "manual");
   const [requesterEmployeeId, setRequesterEmployeeId] = useState("");
   const [requesterManualName, setRequesterManualName] = useState("");
   const requesterName = lockedRequesterName ?? (requesterMode === "pilih" ? (employees.find((e) => e.id === requesterEmployeeId)?.name ?? "") : requesterManualName);
 
-  const [siteMode, setSiteMode] = useState<"pilih" | "manual">(siteNames.length > 0 ? "pilih" : "manual");
-  const [sitePicked, setSitePicked] = useState("");
-  const [siteManual, setSiteManual] = useState("");
-  const siteName = siteMode === "pilih" ? sitePicked : siteManual;
+  const [siteName, setSiteName] = useState("");
 
-  const filledRows = rows.filter((r) => r.itemId || r.name.trim());
-  const totalCost = filledRows.reduce((sum, r) => sum + r.qty * (r.itemId ? (gudangItem(r.itemId)?.price ?? 0) : r.cost), 0);
+  const filledRows = rows.filter((r) => r.name.trim());
+  const totalCost = filledRows.reduce((sum, r) => sum + r.qty * r.cost, 0);
   const canSubmit = !!siteName.trim() && filledRows.length > 0;
   // A field requester submits what they need, not what it costs — cost/
   // markup is office business, decided later at ACC/MBP-building time.
@@ -68,7 +64,7 @@ export function MbpRequestForm({
   function resetFields() {
     setRows([blankRow(1)]); setNextKey(2); 
     setRequesterEmployeeId(""); setRequesterManualName("");
-    setSitePicked(""); setSiteManual("");
+    setSiteName("");
   }
 
   async function handleSubmit(formData: FormData) {
@@ -98,30 +94,14 @@ export function MbpRequestForm({
             <div className="dialog-title">Form permintaan barang (Requisition)</div>
             <form key={formKey} ref={formRef} onSubmit={(e) => submitForm(e, handleSubmit)} style={{ display: "grid", gap: "var(--space-3)" }}>
               <div className="field" style={{ marginBottom: 0 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                  <label htmlFor="mbp-req-title" style={{ marginBottom: 0 }}>Nama project</label>
-                  {siteNames.length > 0 && (
-                    <div className="seg" role="radiogroup">
-                      <label className="seg-opt"><input type="radio" checked={siteMode === "pilih"} onChange={() => setSiteMode("pilih")} /> Pilih</label>
-                      <label className="seg-opt"><input type="radio" checked={siteMode === "manual"} onChange={() => setSiteMode("manual")} /> Isi manual</label>
-                    </div>
-                  )}
-                </div>
-                {siteMode === "pilih" ? (
-                  <select className="input" id="mbp-req-title" value={sitePicked} onChange={(e) => setSitePicked(e.target.value)}>
-                    <option value="">Pilih project…</option>
-                    {siteNames.map((n) => <option key={n} value={n}>{n}</option>)}
-                  </select>
-                ) : (
-                  <input className="input" id="mbp-req-title" value={siteManual} onChange={(e) => setSiteManual(e.target.value)} placeholder="mis. Pengadaan dinamo gardener" />
-                )}
+                <label htmlFor="mbp-req-title">Nama project</label>
+                <input className="input" id="mbp-req-title" value={siteName} onChange={(e) => setSiteName(e.target.value)} placeholder="mis. RSCK, Panti Rapih, Borromeus" />
                 <input type="hidden" name="projectTitle" value={siteName} />
                 <input type="hidden" name="siteName" value={siteName} />
               </div>
 
               <div className="field" style={{ marginBottom: 0 }}>
                 <label>Barang yang diminta</label>
-                <datalist id="mbp-req-items">{items.map((it) => <option key={it.id} value={it.name}>{hidePrice ? it.unit : `${formatRp(it.price)}/${it.unit}`}</option>)}</datalist>
                 <div style={{ overflowX: "auto" }}>
                 <div style={{ display: "grid", gap: 6, minWidth: showCost ? 760 : 640 }}>
                   <div style={{ ...rowGrid, fontSize: 11, opacity: 0.7 }}>
@@ -130,30 +110,13 @@ export function MbpRequestForm({
                   </div>
                   {rows.map((r, idx) => {
                     const i = idx + 1;
-                    const g = gudangItem(r.itemId);
                     return (
                       <div key={r.key} style={rowGrid}>
-                        <input type="hidden" name={`itemId${i}`} value={r.itemId} />
                         <span style={{ fontSize: 13, textAlign: "center" }}>{i}</span>
-                        <input
-                          className="input"
-                          name={`itemName${i}`}
-                          list="mbp-req-items"
-                          aria-label={`Barang ${i}`}
-                          value={r.name}
-                          autoComplete="off"
-                          placeholder="Pilih dari gudang atau ketik nama barang"
-                          onChange={(e) => {
-                            const v = e.target.value;
-                            const it = items.find((x) => x.name.toLowerCase() === v.trim().toLowerCase());
-                            if (it) updateRow(r.key, { itemId: it.id, name: it.name, unit: it.unit });
-                            else updateRow(r.key, { itemId: "", name: v });
-                            setError("");
-                          }}
-                        />
-                        <input className="input" name={`unit${i}`} aria-label={`Satuan ${i}`} value={r.unit} readOnly={!!g} onChange={(e) => updateRow(r.key, { unit: e.target.value })} placeholder="Satuan" />
+                        <input className="input" name={`itemName${i}`} aria-label={`Barang ${i}`} value={r.name} autoComplete="off" placeholder="Nama / deskripsi barang" onChange={(e) => { updateRow(r.key, { name: e.target.value }); setError(""); }} />
+                        <input className="input" name={`unit${i}`} aria-label={`Satuan ${i}`} value={r.unit} onChange={(e) => updateRow(r.key, { unit: e.target.value })} placeholder="Satuan" />
                         <input className="input" aria-label={`Jumlah ${i}`} name={`qty${i}`} type="number" min={1} value={r.qty} onChange={(e) => updateRow(r.key, { qty: Math.max(1, parseInt(e.target.value, 10) || 1) })} />
-                        {showCost && (g ? <span /> : <RupiahInput name={`cost${i}`} defaultValue={0} onValueChange={(v) => updateRow(r.key, { cost: v })} placeholder="0" />)}
+                        {showCost && <RupiahInput name={`cost${i}`} defaultValue={0} onValueChange={(v) => updateRow(r.key, { cost: v })} placeholder="0" />}
                         <input className="input" aria-label={`Remarks ${i}`} name={`note${i}`} value={r.note} onChange={(e) => updateRow(r.key, { note: e.target.value })} placeholder="Kondisi / alasan" />
                         {rows.length > 1 ? <button type="button" className="btn btn-ghost" onClick={() => removeRow(r.key)} aria-label={`Hapus barang ${i}`}>&times;</button> : <span />}
                       </div>
