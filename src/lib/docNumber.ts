@@ -24,10 +24,16 @@ export async function nextInvoiceBjNo(): Promise<string> {
   return `${String(seq).padStart(4, "0")}-INV-WSP-${mmYY()}`;
 }
 
-export async function nextMbpNo(): Promise<string> {
-  const rows = await db.mbp.findMany({ select: { mbpNo: true } });
-  const seq = Math.max(maxSeq(rows.map((r) => r.mbpNo), /^(\d+)-MBP-/), rows.length) + 1;
-  return `${String(seq).padStart(4, "0")}-MBP-WSP-${mmYY()}`;
+// MBP / budgeting plan number "WG.WSP.001-12/2026": a running number that
+// restarts each month, same scheme as the request number. Older documents
+// keep their "0003-MBP-WSP-1026" numbers.
+export async function nextMbpNo(now = new Date()): Promise<string> {
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const yyyy = String(now.getFullYear());
+  const suffix = `-${mm}/${yyyy}`;
+  const rows = await db.mbp.findMany({ where: { mbpNo: { endsWith: suffix } }, select: { mbpNo: true } });
+  const seq = maxSeq(rows.map((r) => r.mbpNo), /^WG\.WSP\.(\d+)-/) + 1;
+  return `WG.WSP.${String(seq).padStart(3, "0")}${suffix}`;
 }
 
 // Requisition form number "RQ.WSP.001-12/2026": a running number that

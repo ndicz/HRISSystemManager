@@ -5,24 +5,25 @@ import { useRouter } from "next/navigation";
 import { createMbp } from "@/app/(app)/mbp/actions";
 import { formatRp } from "@/lib/payroll";
 import { mbpPpnValue } from "@/lib/finance";
+import { mbpBudget } from "@/lib/mbpValue";
 import { RupiahInput } from "@/components/RupiahInput";
 import { ClientCombobox, type ClientOption } from "@/components/ClientCombobox";
 import { formatActionError } from "@/lib/errors";
 import { submitForm } from "@/lib/submitForm";
 
-type PendingRequest = { id: string; itemName: string; unit: string; qty: number; cost: number; requesterName: string };
+type PendingRequest = { id: string; itemName: string; unit: string; qty: number; cost: number; requesterName: string; reqNo?: string | null; projectTitle?: string | null };
 
 // priceRev only increments when price is set programmatically (typing a
 // markup %) — bumping it forces the RupiahInput below to remount and pick
 // up the new defaultValue. Normal typing directly into the price field
 // never touches priceRev, so it never remounts (which would otherwise
 // reset the cursor to the end on every keystroke).
-type ItemRow = { rowId: number; desc: string; qty: number; cost: number; price: number; priceRev: number; sourceRequestId: string | null };
+type ItemRow = { rowId: number; desc: string; spec: string; unit: string; otherCost: number; qty: number; cost: number; price: number; priceRev: number; sourceRequestId: string | null };
 
 let nextRowId = 1;
 
 function emptyRow(): ItemRow {
-  return { rowId: nextRowId++, desc: "", qty: 1, cost: 0, price: 0, priceRev: 0, sourceRequestId: null };
+  return { rowId: nextRowId++, desc: "", spec: "", unit: "", otherCost: 0, qty: 1, cost: 0, price: 0, priceRev: 0, sourceRequestId: null };
 }
 
 function markupPercentOf(cost: number, price: number): number {
@@ -46,8 +47,15 @@ export function CreateMbpDialog({
   const [clientId, setClientId] = useState("");
 
   const [rows, setRows] = useState<ItemRow[]>([emptyRow()]);
+  const requestGroups = (() => {
+    const m = new Map<string, PendingRequest[]>();
+    for (const r of pendingRequests) m.set(r.reqNo ?? r.id, [...(m.get(r.reqNo ?? r.id) ?? []), r]);
+    return [...m.entries()].map(([key, reqs]) => ({ key, reqs }));
+  })();
   const checkedRequestIds = new Set(rows.map((r) => r.sourceRequestId).filter(Boolean));
 
+  const [ongkir, setOngkir] = useState(0);
+  const [dllPercent, setDllPercent] = useState(10);
   const [withPpn, setWithPpn] = useState(true);
   const [ppnPercent, setPpnPercent] = useState(11);
 
@@ -68,7 +76,7 @@ export function CreateMbpDialog({
     if (checked) {
       setRows((prev) => [
         ...prev,
-        { rowId: nextRowId++, desc: `${req.itemName} (${req.unit})`, qty: req.qty, cost: req.cost, price: req.cost, priceRev: 0, sourceRequestId: req.id },
+        { rowId: nextRowId++, desc: req.itemName, spec: "", unit: req.unit, otherCost: 0, qty: req.qty, cost: req.cost, price: req.cost, priceRev: 0, sourceRequestId: req.id },
       ]);
     } else {
       setRows((prev) => prev.filter((r) => r.sourceRequestId !== req.id));
@@ -102,6 +110,7 @@ export function CreateMbpDialog({
   const subtotal = rows.reduce((s, r) => s + r.qty * r.price, 0);
   const ppnValue = mbpPpnValue(rows, withPpn, ppnPercent);
   const total = subtotal + ppnValue;
+  const budget = mbpBudget(rows, ongkir, dllPercent);
 
   return (
     <>
@@ -125,19 +134,22 @@ export function CreateMbpDialog({
                 <div className="field" style={{ marginBottom: 0 }}>
                   <label>Tarik dari permintaan barang</label>
                   <div style={{ display: "grid", gap: 4, maxHeight: 200, overflowY: "auto", padding: "var(--space-2)", border: "1px solid var(--color-divider)", borderRadius: "var(--radius-md)" }}>
-                    {pendingRequests.map((req) => (
-                      <label key={req.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+                    {requestGroups.map((g) => (
+                      <label key={g.key} style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13 }}>
                         <input
                           type="checkbox"
-                          style={{ width: "auto" }}
-                          checked={checkedRequestIds.has(req.id)}
-                          onChange={(e) => toggleRequest(req, e.target.checked)}
+                          style={{ width: "auto", marginTop: 3 }}
+                          checked={g.reqs.every((r) => checkedRequestIds.has(r.id))}
+                          onChange={(e) => g.reqs.forEach((r) => { if (checkedRequestIds.has(r.id) !== e.target.checked) toggleRequest(r, e.target.checked); })}
                         />
-                        {req.itemName} — {req.qty} {req.unit} ({formatRp(req.cost)}) &middot; {req.requesterName}
+                        <span>
+                          <strong>{g.reqs[0].reqNo ?? "Request"}</strong>{g.reqs[0].projectTitle ? ` — ${g.reqs[0].projectTitle}` : ""} &middot; {g.reqs[0].requesterName}
+                          <span className="text-muted" style={{ display: "block", fontSize: 12 }}>{g.reqs.map((r) => `${r.itemName} (${r.qty} ${r.unit})`).join(", ")}</span>
+                        </span>
                       </label>
                     ))}
                   </div>
-                  <p style={{ fontSize: 11, opacity: 0.55, margin: "var(--space-1) 0 0" }}>Bisa centang lebih dari satu — tiap yang dicentang otomatis di-ACC dan langsung jadi item sendiri di bawah.</p>
+                  <p style={{ fontSize: 11, opacity: 0.55, margin: "var(--space-1) 0 0" }}>Centang satu request — semua barangnya otomatis masuk jadi item di bawah dan di-ACC.</p>
                 </div>
               )}
 
@@ -161,8 +173,13 @@ export function CreateMbpDialog({
                       />
                       <button type="button" className="btn btn-ghost" onClick={() => removeRow(row.rowId)} disabled={rows.length <= 1} title="Hapus item" style={{ flexShrink: 0 }}>&times;</button>
                     </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: "var(--space-2)" }}>
+                      <input className="input" name={`spec${i}`} value={row.spec} onChange={(e) => updateRow(row.rowId, { spec: e.target.value })} placeholder="Spesifikasi" />
+                      <input className="input" name={`unit${i}`} value={row.unit} onChange={(e) => updateRow(row.rowId, { unit: e.target.value })} placeholder="Satuan" />
+                      <RupiahInput name={`otherCost${i}`} defaultValue={row.otherCost} placeholder="Biaya lain-lain" onValueChange={(v) => updateRow(row.rowId, { otherCost: v })} />
+                    </div>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-2)" }}>
-                      <RupiahInput name={`cost${i}`} defaultValue={row.cost} placeholder="Harga asli (cost)" onValueChange={(v) => updateRow(row.rowId, { cost: v })} />
+                      <RupiahInput name={`cost${i}`} defaultValue={row.cost} placeholder="Harga asli (satuan)" onValueChange={(v) => updateRow(row.rowId, { cost: v })} />
                       <RupiahInput
                         key={`price-${row.rowId}-${row.priceRev}`}
                         name={`price${i}`}
@@ -213,6 +230,21 @@ export function CreateMbpDialog({
                   />
                 </div>
               )}
+
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Biaya anggaran (lembar budgeting plan)</label>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-2)" }}>
+                  <RupiahInput name="ongkir" defaultValue={ongkir} placeholder="Ongkir" onValueChange={setOngkir} />
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ fontSize: 13 }}>DLL</span>
+                    <input className="input" name="dllPercent" type="number" min={0} value={dllPercent} onChange={(e) => setDllPercent(Math.max(0, parseInt(e.target.value, 10) || 0))} style={{ maxWidth: 90 }} />
+                    <span style={{ fontSize: 13 }}>%</span>
+                  </div>
+                </div>
+                <p style={{ fontSize: 12, margin: "var(--space-1) 0 0" }} className="text-muted">
+                  Total {formatRp(budget.total)} + Ongkir {formatRp(ongkir)} + DLL {formatRp(budget.dll)} = <strong>{formatRp(budget.grand)}</strong>
+                </p>
+              </div>
 
               <div style={{ fontSize: 13, display: "grid", gap: 4, padding: "var(--space-3)", background: "color-mix(in srgb, var(--color-text) 4%, transparent)", borderRadius: "var(--radius-md)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between" }}><span className="text-muted">Subtotal</span><span>{formatRp(subtotal)}</span></div>

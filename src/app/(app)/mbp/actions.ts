@@ -93,7 +93,7 @@ export async function decideMbpRequest(id: string, decision: "disetujui" | "dito
   revalidatePath("/mbp");
 }
 
-type MbpItemInput = { desc: string; qty: number; cost: number; price: number; sourceRequestId: string | null };
+type MbpItemInput = { desc: string; spec: string | null; unit: string | null; qty: number; cost: number; otherCost: number; price: number; sourceRequestId: string | null };
 
 // Item rows are desc{i}/qty{i}/cost{i}/price{i}, same indexed-FormData shape
 // as InvoiceBjFormFields — plus an optional sourceRequestId{i} when the row
@@ -107,10 +107,26 @@ function parseMbpItems(formData: FormData): MbpItemInput[] {
     const qty = Math.max(1, parseInt(String(formData.get(`qty${i}`) ?? "1"), 10) || 1);
     const cost = Math.max(0, parseInt(String(formData.get(`cost${i}`) ?? "0"), 10) || 0);
     const price = Math.max(0, parseInt(String(formData.get(`price${i}`) ?? "0"), 10) || 0);
+    const otherCost = Math.max(0, parseInt(String(formData.get(`otherCost${i}`) ?? "0"), 10) || 0);
+    const spec = String(formData.get(`spec${i}`) ?? "").trim() || null;
+    const unit = String(formData.get(`unit${i}`) ?? "").trim() || null;
     const sourceRequestId = String(formData.get(`sourceRequestId${i}`) ?? "").trim() || null;
-    items.push({ desc, qty, cost, price, sourceRequestId });
+    items.push({ desc, spec, unit, qty, cost, otherCost, price, sourceRequestId });
   }
   return items;
+}
+
+// The request number(s) behind an MBP, taken from the requests pulled in.
+async function reqNoOf(items: MbpItemInput[]): Promise<string | null> {
+  const ids = items.map((i) => i.sourceRequestId).filter((v): v is string => !!v);
+  if (ids.length === 0) return null;
+  const rows = await db.mbpRequest.findMany({ where: { id: { in: ids } }, select: { reqNo: true } });
+  const nos = [...new Set(rows.map((r) => r.reqNo).filter((v): v is string => !!v))];
+  return nos.length > 0 ? nos.join(", ") : null;
+}
+async function reqNoPatch(items: MbpItemInput[]): Promise<{ reqNo?: string }> {
+  const no = await reqNoOf(items);
+  return no ? { reqNo: no } : {};
 }
 
 export async function createMbp(formData: FormData) {
@@ -127,6 +143,8 @@ export async function createMbp(formData: FormData) {
   const signerName = String(formData.get("signerName") ?? "").trim() || null;
   const withPpn = formData.get("withPpn") === "on";
   const ppnPercent = Math.max(0, parseInt(String(formData.get("ppnPercent") ?? "11"), 10) || 0);
+  const ongkir = Math.max(0, parseInt(String(formData.get("ongkir") ?? "0"), 10) || 0);
+  const dllPercent = Math.max(0, parseInt(String(formData.get("dllPercent") ?? "10"), 10) || 0);
 
   const mbp = await retryOnDuplicateNumber(async () => db.mbp.create({
     data: {
@@ -137,7 +155,10 @@ export async function createMbp(formData: FormData) {
       signerName,
       withPpn,
       ppnPercent,
-      items: { create: items.map(({ desc, qty, cost, price }) => ({ desc, qty, cost, price })) },
+      ongkir,
+      dllPercent,
+      reqNo: await reqNoOf(items),
+      items: { create: items.map(({ desc, spec, unit, qty, cost, otherCost, price }) => ({ desc, spec, unit, qty, cost, otherCost, price })) },
     },
   }));
 
@@ -180,6 +201,8 @@ export async function updateMbp(id: string, formData: FormData) {
   const signerName = String(formData.get("signerName") ?? "").trim() || null;
   const withPpn = formData.get("withPpn") === "on";
   const ppnPercent = Math.max(0, parseInt(String(formData.get("ppnPercent") ?? "11"), 10) || 0);
+  const ongkir = Math.max(0, parseInt(String(formData.get("ongkir") ?? "0"), 10) || 0);
+  const dllPercent = Math.max(0, parseInt(String(formData.get("dllPercent") ?? "10"), 10) || 0);
 
   // Same consumption rule as createMbp — a request pulled in during an
   // edit is locked to this MBP too (and ACC'd in the same step), so it
@@ -201,7 +224,10 @@ export async function updateMbp(id: string, formData: FormData) {
       signerName,
       withPpn,
       ppnPercent,
-      items: { deleteMany: {}, create: items.map(({ desc, qty, cost, price }) => ({ desc, qty, cost, price })) },
+      ongkir,
+      dllPercent,
+      ...(await reqNoPatch(items)),
+      items: { deleteMany: {}, create: items.map(({ desc, spec, unit, qty, cost, otherCost, price }) => ({ desc, spec, unit, qty, cost, otherCost, price })) },
     },
   });
 
