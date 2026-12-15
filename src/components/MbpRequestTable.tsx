@@ -45,8 +45,7 @@ function RejectButton({ id, onChanged }: { id: string; onChanged?: () => void })
         await decideMbpRequest(id, "ditolak", reason);
         setDrafting(false);
         setReason("");
-        router.refresh();
-        onChanged?.();
+        if (onChanged) onChanged(); else router.refresh();
       } catch (err) {
         setError(formatActionError(err));
       }

@@ -181,7 +181,7 @@ function CloseIcon() {
 
 function NavLink({ item, active, badge, onNavigate }: { item: NavItem; active: boolean; badge?: number; onNavigate: () => void }) {
   return (
-    <Link href={item.href} className={`nav-item${active ? " active" : ""}`} onClick={onNavigate}>
+    <Link href={item.href} prefetch={false} className={`nav-item${active ? " active" : ""}`} onClick={onNavigate}>
       {NAV_ICONS[item.href]}
       {item.label}
       {!!badge && <span className="nav-badge">{badge > 99 ? "99+" : badge}</span>}

@@ -76,8 +76,7 @@ export function MbpRequestForm({
       formRef.current?.reset();
       resetFields();
       setFormKey((k) => k + 1);
-      router.refresh();
-      onSuccess?.();
+      if (onSuccess) onSuccess(); else router.refresh();
     } catch (err) {
       setError(formatActionError(err));
     } finally {

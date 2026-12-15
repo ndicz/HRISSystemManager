@@ -110,8 +110,7 @@ export function EditMbpDialog({ mbp, clients, siteNames, pendingRequests, onSucc
     try {
       await updateMbp(mbp.id, formData);
       setOpen(false);
-      router.refresh();
-      onSuccess?.();
+      if (onSuccess) onSuccess(); else router.refresh();
     } catch (err) {
       setError(formatActionError(err));
     } finally {
