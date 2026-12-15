@@ -83,25 +83,19 @@ export function monthlyAttendanceTally(records: Pick<AttendanceRecord, "date" | 
   return { presentDays, leaveDays, alphaDays, lateCount, workDays: presentDays + leaveDays + alphaDays };
 }
 
-// Picks the month that actually has attendance data — the same
-// most-records-wins rule absensi/actions.ts uses to keep the employee's
-// live aggregate stable — so a period picker can default to "the month
-// that was just imported" instead of blindly defaulting to today's real
-// calendar month, which is usually empty right after an import.
+// Default for a period picker: the latest month that actually has
+// attendance data (up to the current month), instead of today's calendar
+// month, which is usually still empty right after an import.
 export function bestAttendanceMonth(records: Pick<AttendanceRecord, "date">[]): string | null {
   if (records.length === 0) return null;
-  const counts = new Map<string, number>();
+  // The most recent month that has data, not the one with the most rows —
+  // that kept landing on whichever month had the biggest import. Months
+  // after the current one (mistyped future dates) are ignored.
+  const now = monthKey(new Date());
+  let best: string | null = null;
   for (const r of records) {
     const key = monthKey(r.date);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  let best: string | null = null;
-  let bestCount = 0;
-  for (const [key, count] of counts) {
-    if (count > bestCount) {
-      best = key;
-      bestCount = count;
-    }
+    if (key <= now && (best === null || key > best)) best = key;
   }
   return best;
 }
@@ -179,18 +173,14 @@ export function payrollAttendanceTally(records: Pick<AttendanceRecord, "date" | 
 // calendar month — used to default the Penggajian period picker.
 export function bestPayrollPeriod(records: Pick<AttendanceRecord, "date">[]): string | null {
   if (records.length === 0) return null;
-  const counts = new Map<string, number>();
+  // The most recent month that has data, not the one with the most rows —
+  // that kept landing on whichever month had the biggest import. Months
+  // after the current one (mistyped future dates) are ignored.
+  const now = payrollPeriodKey(new Date());
+  let best: string | null = null;
   for (const r of records) {
     const key = payrollPeriodKey(r.date);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  let best: string | null = null;
-  let bestCount = 0;
-  for (const [key, count] of counts) {
-    if (count > bestCount) {
-      best = key;
-      bestCount = count;
-    }
+    if (key <= now && (best === null || key > best)) best = key;
   }
   return best;
 }
