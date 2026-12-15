@@ -42,7 +42,6 @@ export function MbpRequestForm({
   const addRow = () => { setRows((rs) => [...rs, blankRow(nextKey)]); setNextKey((k) => k + 1); };
   const removeRow = (key: number) => setRows((rs) => (rs.length > 1 ? rs.filter((r) => r.key !== key) : rs));
   const gudangItem = (id: string) => items.find((i) => i.id === id) ?? null;
-  const [projectTitle, setProjectTitle] = useState("");
 
   const [requesterMode, setRequesterMode] = useState<"pilih" | "manual">(employees.length > 0 ? "pilih" : "manual");
   const [requesterEmployeeId, setRequesterEmployeeId] = useState("");
@@ -56,18 +55,18 @@ export function MbpRequestForm({
 
   const filledRows = rows.filter((r) => r.itemId || r.name.trim());
   const totalCost = filledRows.reduce((sum, r) => sum + r.qty * (r.itemId ? (gudangItem(r.itemId)?.price ?? 0) : r.cost), 0);
-  const canSubmit = !!projectTitle.trim() && filledRows.length > 0;
+  const canSubmit = !!siteName.trim() && filledRows.length > 0;
   // A field requester submits what they need, not what it costs — cost/
   // markup is office business, decided later at ACC/MBP-building time.
   const hidePrice = !!lockedRequesterName;
   const showCost = !hidePrice;
   const rowGrid: React.CSSProperties = {
     display: "grid", gap: 6, alignItems: "center",
-    gridTemplateColumns: `28px minmax(130px,1.1fr) minmax(160px,1.6fr) 80px 64px 72px ${showCost ? "120px " : ""}minmax(140px,1.3fr) 32px`,
+    gridTemplateColumns: `28px minmax(240px,3fr) 80px 64px 72px ${showCost ? "120px " : ""}minmax(140px,1.3fr) 32px`,
   };
 
   function resetFields() {
-    setRows([blankRow(1)]); setNextKey(2); setProjectTitle("");
+    setRows([blankRow(1)]); setNextKey(2); 
     setRequesterEmployeeId(""); setRequesterManualName("");
     setSitePicked(""); setSiteManual("");
   }
@@ -99,21 +98,34 @@ export function MbpRequestForm({
             <div className="dialog-title">Form permintaan barang (Requisition)</div>
             <form key={formKey} ref={formRef} onSubmit={(e) => submitForm(e, handleSubmit)} style={{ display: "grid", gap: "var(--space-3)" }}>
               <div className="field" style={{ marginBottom: 0 }}>
-                <label htmlFor="mbp-req-title">Judul project</label>
-                <input className="input" id="mbp-req-title" name="projectTitle" required value={projectTitle} onChange={(e) => setProjectTitle(e.target.value)} placeholder="mis. Pengadaan dinamo gardener" />
-              </div>
-
-              <div className="field" style={{ marginBottom: 0 }}>
-                <label htmlFor="mbp-req-building">Nama gedung</label>
-                <input className="input" id="mbp-req-building" name="buildingName" placeholder="mis. Official Wana" />
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                  <label htmlFor="mbp-req-title" style={{ marginBottom: 0 }}>Nama project</label>
+                  {siteNames.length > 0 && (
+                    <div className="seg" role="radiogroup">
+                      <label className="seg-opt"><input type="radio" checked={siteMode === "pilih"} onChange={() => setSiteMode("pilih")} /> Pilih</label>
+                      <label className="seg-opt"><input type="radio" checked={siteMode === "manual"} onChange={() => setSiteMode("manual")} /> Isi manual</label>
+                    </div>
+                  )}
+                </div>
+                {siteMode === "pilih" ? (
+                  <select className="input" id="mbp-req-title" value={sitePicked} onChange={(e) => setSitePicked(e.target.value)}>
+                    <option value="">Pilih project…</option>
+                    {siteNames.map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                ) : (
+                  <input className="input" id="mbp-req-title" value={siteManual} onChange={(e) => setSiteManual(e.target.value)} placeholder="mis. Pengadaan dinamo gardener" />
+                )}
+                <input type="hidden" name="projectTitle" value={siteName} />
+                <input type="hidden" name="siteName" value={siteName} />
               </div>
 
               <div className="field" style={{ marginBottom: 0 }}>
                 <label>Barang yang diminta</label>
+                <datalist id="mbp-req-items">{items.map((it) => <option key={it.id} value={it.name}>{hidePrice ? it.unit : `${formatRp(it.price)}/${it.unit}`}</option>)}</datalist>
                 <div style={{ overflowX: "auto" }}>
-                <div style={{ display: "grid", gap: 6, minWidth: showCost ? 900 : 760 }}>
+                <div style={{ display: "grid", gap: 6, minWidth: showCost ? 760 : 640 }}>
                   <div style={{ ...rowGrid, fontSize: 11, opacity: 0.7 }}>
-                    <span>No</span><span>Barang</span><span>Deskripsi</span><span>Satuan</span><span>Stok</span><span>Jumlah</span>
+                    <span>No</span><span>Barang</span><span>Satuan</span><span>Stok</span><span>Jumlah</span>
                     {showCost && <span>Harga asli</span>}<span>Remarks</span><span />
                   </div>
                   {rows.map((r, idx) => {
@@ -123,30 +135,23 @@ export function MbpRequestForm({
                       <div key={r.key} style={rowGrid}>
                         <input type="hidden" name={`itemId${i}`} value={r.itemId} />
                         <span style={{ fontSize: 13, textAlign: "center" }}>{i}</span>
-                        <select
+                        <input
                           className="input"
+                          name={`itemName${i}`}
+                          list="mbp-req-items"
                           aria-label={`Barang ${i}`}
-                          value={r.itemId ? r.itemId : "luar"}
+                          value={r.name}
+                          autoComplete="off"
+                          placeholder="Pilih dari gudang atau ketik nama barang"
                           onChange={(e) => {
                             const v = e.target.value;
-                            if (v === "luar") updateRow(r.key, { itemId: "" });
-                            else { const it = gudangItem(v); updateRow(r.key, { itemId: v, name: it?.name ?? "", unit: it?.unit ?? "" }); }
+                            const it = items.find((x) => x.name.toLowerCase() === v.trim().toLowerCase());
+                            if (it) updateRow(r.key, { itemId: it.id, name: it.name, unit: it.unit });
+                            else updateRow(r.key, { itemId: "", name: v });
                             setError("");
                           }}
-                        >
-                          <option value="luar">Barang luar…</option>
-                          {items.map((it) => (
-                            <option key={it.id} value={it.id}>{hidePrice ? `${it.name} (${it.unit})` : `${it.name} — ${formatRp(it.price)}/${it.unit}`}</option>
-                          ))}
-                        </select>
-                        {g ? (
-                          <div className="input" style={{ gridColumn: "span 2", display: "flex", alignItems: "center", opacity: 0.8 }}>{g.name} ({g.unit})</div>
-                        ) : (
-                          <>
-                            <input className="input" name={`itemName${i}`} value={r.name} onChange={(e) => updateRow(r.key, { name: e.target.value })} placeholder="Nama / deskripsi barang" />
-                            <input className="input" name={`unit${i}`} value={r.unit} onChange={(e) => updateRow(r.key, { unit: e.target.value })} placeholder="Satuan" />
-                          </>
-                        )}
+                        />
+                        <input className="input" name={`unit${i}`} aria-label={`Satuan ${i}`} value={r.unit} readOnly={!!g} onChange={(e) => updateRow(r.key, { unit: e.target.value })} placeholder="Satuan" />
                         <input className="input" aria-label={`Stok ${i}`} name={`stock${i}`} type="number" min={0} value={r.stock} onChange={(e) => updateRow(r.key, { stock: Math.max(0, parseInt(e.target.value, 10) || 0) })} />
                         <input className="input" aria-label={`Jumlah ${i}`} name={`qty${i}`} type="number" min={1} value={r.qty} onChange={(e) => updateRow(r.key, { qty: Math.max(1, parseInt(e.target.value, 10) || 1) })} />
                         {showCost && (g ? <span /> : <RupiahInput name={`cost${i}`} defaultValue={0} onValueChange={(v) => updateRow(r.key, { cost: v })} placeholder="0" />)}
@@ -188,27 +193,6 @@ export function MbpRequestForm({
                   <input type="hidden" name="requesterName" value={requesterName} />
                 </div>
               )}
-
-              <div className="field" style={{ marginBottom: 0 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                  <label htmlFor="mbp-req-site" style={{ marginBottom: 0 }}>Tempat kerja (opsional)</label>
-                  {siteNames.length > 0 && (
-                    <div className="seg" role="radiogroup">
-                      <label className="seg-opt"><input type="radio" checked={siteMode === "pilih"} onChange={() => setSiteMode("pilih")} /> Pilih</label>
-                      <label className="seg-opt"><input type="radio" checked={siteMode === "manual"} onChange={() => setSiteMode("manual")} /> Isi manual</label>
-                    </div>
-                  )}
-                </div>
-                {siteMode === "pilih" ? (
-                  <select className="input" id="mbp-req-site" value={sitePicked} onChange={(e) => setSitePicked(e.target.value)}>
-                    <option value="">Tidak ada</option>
-                    {siteNames.map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                ) : (
-                  <input className="input" id="mbp-req-site" value={siteManual} onChange={(e) => setSiteManual(e.target.value)} placeholder="mis. RS Borromeus" />
-                )}
-                <input type="hidden" name="siteName" value={siteName} />
-              </div>
 
               {error && <p style={{ color: "var(--color-danger)", fontSize: 13, margin: 0 }}>{error}</p>}
               <div className="dialog-actions">
