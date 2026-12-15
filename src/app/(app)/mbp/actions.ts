@@ -19,9 +19,8 @@ export async function addMbpRequest(formData: FormData) {
 
   const projectTitle = String(formData.get("projectTitle") ?? "").trim();
   const siteName = String(formData.get("siteName") ?? "").trim() || null;
-  const buildingName = String(formData.get("buildingName") ?? "").trim() || null;
   let requesterName = String(formData.get("requesterName") ?? "").trim();
-  if (!projectTitle) throw new UserError("Judul project wajib diisi.");
+  if (!projectTitle) throw new UserError("Nama project wajib diisi.");
 
   // A field employee's own account can only ever request as themselves —
   // re-derive from their linked Employee server-side rather than trusting
@@ -61,7 +60,7 @@ export async function addMbpRequest(formData: FormData) {
     const no = await nextRequestNo(tx);
     await tx.mbpRequest.createMany({
       data: rows.map((r) => ({
-        ...r, reqNo: no, projectTitle, buildingName, requesterName, siteName, createdById: session.user.id,
+        ...r, reqNo: no, projectTitle, requesterName, siteName, createdById: session.user.id,
       })),
     });
     return no;

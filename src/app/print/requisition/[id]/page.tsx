@@ -48,8 +48,8 @@ export default async function RequisitionPrintPage({ params }: { params: Promise
             <tr>
               <td style={{ border: "none", textAlign: "left" }}>Atas Permintaan</td>
               <td style={{ border: "none", textAlign: "left" }}>: {first.requesterName}</td>
-              <td style={{ border: "none", textAlign: "left" }}>Building Name</td>
-              <td style={{ border: "none", textAlign: "left" }}>: {first.buildingName ?? "-"}</td>
+              <td style={{ border: "none" }} />
+              <td style={{ border: "none" }} />
             </tr>
           </tbody>
         </table>
