@@ -124,9 +124,12 @@ function GroupedRequestList({
                   {(first.projectTitle || first.siteName) && <div style={{ fontSize: 12 }}>{first.projectTitle || first.siteName}</div>}
                 </td>
                 <td>
-                  {rows.map((r) => (
-                    <div key={r.id}>{r.itemName} &mdash; {r.qty} {r.unit}{r.note ? <span className="text-muted"> ({r.note})</span> : null}</div>
-                  ))}
+                  <details>
+                    <summary style={{ cursor: "pointer", fontSize: 13 }}>{rows.length} barang</summary>
+                    {rows.map((r) => (
+                      <div key={r.id} style={{ fontSize: 12 }}>{r.itemName} &mdash; {r.qty} {r.unit}{r.note ? <span className="text-muted"> ({r.note})</span> : null}</div>
+                    ))}
+                  </details>
                 </td>
                 {office && <td>{first.requesterName}</td>}
                 <td>
