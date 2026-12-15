@@ -60,6 +60,11 @@ export function MbpRequestForm({
   // A field requester submits what they need, not what it costs — cost/
   // markup is office business, decided later at ACC/MBP-building time.
   const hidePrice = !!lockedRequesterName;
+  const showCost = !hidePrice;
+  const rowGrid: React.CSSProperties = {
+    display: "grid", gap: 6, alignItems: "center",
+    gridTemplateColumns: `28px minmax(130px,1.1fr) minmax(160px,1.6fr) 80px 64px 72px ${showCost ? "120px " : ""}minmax(140px,1.3fr) 32px`,
+  };
 
   function resetFields() {
     setRows([blankRow(1)]); setNextKey(2); setProjectTitle("");
@@ -90,7 +95,7 @@ export function MbpRequestForm({
       <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>+ Permintaan barang</button>
       {open && (
         <div className="dialog-backdrop" onClick={() => setOpen(false)}>
-          <div className="dialog" style={{ maxWidth: 680, width: "94vw", maxHeight: "92vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
+          <div className="dialog" style={{ maxWidth: 1040, width: "96vw", maxHeight: "92vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
             <div className="dialog-title">Form permintaan barang (Requisition)</div>
             <form key={formKey} ref={formRef} onSubmit={(e) => submitForm(e, handleSubmit)} style={{ display: "grid", gap: "var(--space-3)" }}>
               <div className="field" style={{ marginBottom: 0 }}>
@@ -105,63 +110,54 @@ export function MbpRequestForm({
 
               <div className="field" style={{ marginBottom: 0 }}>
                 <label>Barang yang diminta</label>
-                <div style={{ display: "grid", gap: "var(--space-2)" }}>
+                <div style={{ overflowX: "auto" }}>
+                <div style={{ display: "grid", gap: 6, minWidth: showCost ? 900 : 760 }}>
+                  <div style={{ ...rowGrid, fontSize: 11, opacity: 0.7 }}>
+                    <span>No</span><span>Barang</span><span>Deskripsi</span><span>Satuan</span><span>Stok</span><span>Jumlah</span>
+                    {showCost && <span>Harga asli</span>}<span>Remarks</span><span />
+                  </div>
                   {rows.map((r, idx) => {
                     const i = idx + 1;
                     const g = gudangItem(r.itemId);
                     return (
-                      <div key={r.key} style={{ display: "grid", gap: 6, padding: "var(--space-2)", border: "1px solid var(--color-divider)", borderRadius: "var(--radius-md)" }}>
+                      <div key={r.key} style={rowGrid}>
                         <input type="hidden" name={`itemId${i}`} value={r.itemId} />
-                        <div style={{ display: "flex", gap: 6 }}>
-                          <select
-                            className="input"
-                            aria-label={`Barang ${i}`}
-                            value={r.itemId ? r.itemId : "luar"}
-                            onChange={(e) => {
-                              const v = e.target.value;
-                              if (v === "luar") updateRow(r.key, { itemId: "" });
-                              else { const it = gudangItem(v); updateRow(r.key, { itemId: v, name: it?.name ?? "", unit: it?.unit ?? "" }); }
-                              setError("");
-                            }}
-                          >
-                            <option value="luar">Barang luar (ketik sendiri)…</option>
-                            {items.map((it) => (
-                              <option key={it.id} value={it.id}>{hidePrice ? `${it.name} (${it.unit})` : `${it.name} — ${formatRp(it.price)}/${it.unit}`}</option>
-                            ))}
-                          </select>
-                          {rows.length > 1 && <button type="button" className="btn btn-ghost" onClick={() => removeRow(r.key)} aria-label={`Hapus barang ${i}`}>&times;</button>}
-                        </div>
-                        {!r.itemId && (
-                          <div className="grid-cols" style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 6 }}>
+                        <span style={{ fontSize: 13, textAlign: "center" }}>{i}</span>
+                        <select
+                          className="input"
+                          aria-label={`Barang ${i}`}
+                          value={r.itemId ? r.itemId : "luar"}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            if (v === "luar") updateRow(r.key, { itemId: "" });
+                            else { const it = gudangItem(v); updateRow(r.key, { itemId: v, name: it?.name ?? "", unit: it?.unit ?? "" }); }
+                            setError("");
+                          }}
+                        >
+                          <option value="luar">Barang luar…</option>
+                          {items.map((it) => (
+                            <option key={it.id} value={it.id}>{hidePrice ? `${it.name} (${it.unit})` : `${it.name} — ${formatRp(it.price)}/${it.unit}`}</option>
+                          ))}
+                        </select>
+                        {g ? (
+                          <div className="input" style={{ gridColumn: "span 2", display: "flex", alignItems: "center", opacity: 0.8 }}>{g.name} ({g.unit})</div>
+                        ) : (
+                          <>
                             <input className="input" name={`itemName${i}`} value={r.name} onChange={(e) => updateRow(r.key, { name: e.target.value })} placeholder="Nama / deskripsi barang" />
                             <input className="input" name={`unit${i}`} value={r.unit} onChange={(e) => updateRow(r.key, { unit: e.target.value })} placeholder="Satuan" />
-                          </div>
+                          </>
                         )}
-                        <div className="grid-cols" style={{ display: "grid", gridTemplateColumns: hidePrice || g ? "1fr 1fr 2fr" : "1fr 1fr 1fr 2fr", gap: 6 }}>
-                          <div>
-                            <label style={{ fontSize: 11 }} htmlFor={`mbp-req-stock-${r.key}`}>Stok</label>
-                            <input className="input" id={`mbp-req-stock-${r.key}`} name={`stock${i}`} type="number" min={0} value={r.stock} onChange={(e) => updateRow(r.key, { stock: Math.max(0, parseInt(e.target.value, 10) || 0) })} />
-                          </div>
-                          <div>
-                            <label style={{ fontSize: 11 }} htmlFor={`mbp-req-qty-${r.key}`}>Jumlah diminta</label>
-                            <input className="input" id={`mbp-req-qty-${r.key}`} name={`qty${i}`} type="number" min={1} value={r.qty} onChange={(e) => updateRow(r.key, { qty: Math.max(1, parseInt(e.target.value, 10) || 1) })} />
-                          </div>
-                          {!hidePrice && !g && (
-                            <div>
-                              <label style={{ fontSize: 11 }}>Harga asli (cost)</label>
-                              <RupiahInput name={`cost${i}`} defaultValue={0} onValueChange={(v) => updateRow(r.key, { cost: v })} placeholder="0" />
-                            </div>
-                          )}
-                          <div>
-                            <label style={{ fontSize: 11 }} htmlFor={`mbp-req-note-${r.key}`}>Remarks</label>
-                            <input className="input" id={`mbp-req-note-${r.key}`} name={`note${i}`} value={r.note} onChange={(e) => updateRow(r.key, { note: e.target.value })} placeholder="Kondisi / alasan permintaan" />
-                          </div>
-                        </div>
+                        <input className="input" aria-label={`Stok ${i}`} name={`stock${i}`} type="number" min={0} value={r.stock} onChange={(e) => updateRow(r.key, { stock: Math.max(0, parseInt(e.target.value, 10) || 0) })} />
+                        <input className="input" aria-label={`Jumlah ${i}`} name={`qty${i}`} type="number" min={1} value={r.qty} onChange={(e) => updateRow(r.key, { qty: Math.max(1, parseInt(e.target.value, 10) || 1) })} />
+                        {showCost && (g ? <span /> : <RupiahInput name={`cost${i}`} defaultValue={0} onValueChange={(v) => updateRow(r.key, { cost: v })} placeholder="0" />)}
+                        <input className="input" aria-label={`Remarks ${i}`} name={`note${i}`} value={r.note} onChange={(e) => updateRow(r.key, { note: e.target.value })} placeholder="Kondisi / alasan" />
+                        {rows.length > 1 ? <button type="button" className="btn btn-ghost" onClick={() => removeRow(r.key)} aria-label={`Hapus barang ${i}`}>&times;</button> : <span />}
                       </div>
                     );
                   })}
-                  <button type="button" className="btn btn-ghost" style={{ justifySelf: "start" }} onClick={addRow}>+ Tambah barang</button>
                 </div>
+                </div>
+                  <button type="button" className="btn btn-ghost" style={{ marginTop: 6 }} onClick={addRow}>+ Tambah barang</button>
                 {!hidePrice && filledRows.length > 0 && (
                   <p style={{ fontSize: 13, margin: "var(--space-2) 0 0" }}>Total nilai (cost): <strong>{formatRp(totalCost)}</strong> — harga jual ke klien ditentukan nanti saat dibuat MBP.</p>
                 )}
