@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { formatRp } from "@/lib/payroll";
-import { mbpTotal } from "@/lib/finance";
-import { MBP_STATUS_NOT_COUNTED, mbpValues } from "@/lib/mbpValue";
+import { MBP_STATUS_NOT_COUNTED, mbpValues, penawaranBudgetOf } from "@/lib/mbpValue";
 import { fetchMbpRequests, fetchMbps } from "@/app/(app)/mbp/actions";
 import { MbpRequestForm } from "@/components/MbpRequestForm";
 import { MbpRequestTable } from "@/components/MbpRequestTable";
@@ -22,7 +21,7 @@ type MbpRow = {
   id: string; mbpNo: string; clientId: string | null; clientNameManual: string | null; clientName: string;
   date: Date; jobTitle: string | null; signerName: string | null; withPpn: boolean; ppnPercent: number;
   status: string; invoiceBjId: string | null; items: { id?: string; desc: string; spec?: string | null; unit?: string | null; note?: string | null; otherCost?: number; qty: number; cost: number; price: number }[];
-  ongkir?: number; dllPercent?: number; extraCosts?: unknown; discountKind?: string; discountValue?: number; reqNo?: string | null;
+  ongkir?: number; dllPercent?: number; extraCosts?: unknown; discountKind?: string; discountValue?: number; priceAccAt?: Date | null; reqNo?: string | null;
 };
 type ItemOption = { id: string; name: string; unit: string; price: number };
 
@@ -67,7 +66,7 @@ export function MbpPageTabs({
   const availableForMbp = requests.filter((r) => r.status === "menunggu");
   const totalPenawaranAktif = mbps
     .filter((m) => m.status === "draft" || m.status === "terkirim" || m.status === "disetujui_klien")
-    .reduce((s, m) => s + mbpTotal(m.items, m.withPpn, m.ppnPercent), 0);
+    .reduce((s, m) => s + penawaranBudgetOf(m).grand, 0);
   // Profit before PPN across the documents that still count (not cancelled
   // or rejected by the client) — same rule as each row's Laba / Rugi.
   const labaAktif = mbps
@@ -115,7 +114,7 @@ export function MbpPageTabs({
             <div className="card-kicker">Penawaran</div>
             <CreateMbpDialog clients={clients} siteNames={siteNames} pendingRequests={availableForMbp} onSuccess={refreshAll} />
           </div>
-          <MbpTable mbps={mbps} clients={clients} siteNames={siteNames} pendingRequests={availableForMbp} onChanged={refreshAll} />
+          <MbpTable mbps={mbps} onChanged={refreshAll} />
         </div>
       )}
     </div>

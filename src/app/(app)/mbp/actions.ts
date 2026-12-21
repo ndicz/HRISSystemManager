@@ -225,6 +225,7 @@ export async function updateMbp(id: string, formData: FormData) {
   if (existing.status === "dibatalkan" || existing.invoiceBjId) {
     throw new UserError("MBP yang sudah dibatalkan/dikonversi jadi invoice tidak bisa diedit.");
   }
+  if (existing.priceAccAt) throw new UserError("MBP ini sudah dicek & di-ACC, tidak bisa diedit lagi.");
 
   const clientId = String(formData.get("clientId") ?? "").trim() || null;
   const clientNameManual = String(formData.get("clientNameManual") ?? "").trim() || null;
@@ -314,6 +315,8 @@ export async function advanceMbpStatus(id: string, fromStatus: string) {
 // an invoice is a separate, optional click afterwards.
 export async function markMbpWon(id: string) {
   const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
+  const mbp = await db.mbp.findUnique({ where: { id }, select: { priceAccAt: true } });
+  if (mbp && !mbp.priceAccAt) throw new UserError("Harga penawaran belum di-ACC.");
   const moved = await db.mbp.updateMany({ where: { id, status: { in: ["draft", "terkirim"] } }, data: { status: "disetujui_klien" } });
   if (moved.count === 0) throw new UserError(MBP_STATUS_CHANGED);
   await db.auditLog.create({
@@ -500,6 +503,7 @@ export async function fetchMbps() {
     extraCosts: m.extraCosts,
     discountKind: m.discountKind,
     discountValue: m.discountValue,
+    priceAccAt: m.priceAccAt,
     reqNo: m.reqNo,
     status: m.status,
     invoiceBjId: m.invoiceBjId,
@@ -507,27 +511,44 @@ export async function fetchMbps() {
   }));
 }
 
-// Penawaran stage: Marketing fills in the harga penawaran (harga jual per
-// satuan) for each item of an MBP — the price the client is quoted and the
-// one printed on the penawaran. The MBP's own figures (harga modal, biaya
-// lain-lain) are left as Jibal entered them.
-export async function setMbpPrices(id: string, prices: { itemId: string; price: number }[]) {
+// Penawaran stage — "Cek & ACC harga", the one place a created MBP is
+// changed: Marketing sets the harga penawaran per item ("itemId{k}" +
+// "offer{k}", starting at the harga MBP) and may adjust the biaya
+// lain-lain lines, pajak and diskon. Saving ACCs it — only then can the
+// penawaran be printed or marked berhasil.
+export async function accMbpPrices(id: string, formData: FormData) {
   const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
   const mbp = await db.mbp.findUnique({ where: { id } });
   if (!mbp) throw new UserError("MBP tidak ditemukan.");
   if (mbp.status === "dibatalkan" || mbp.invoiceBjId) {
     throw new UserError("Penawaran yang sudah dibatalkan/dikonversi jadi invoice tidak bisa diubah.");
   }
-  await db.$transaction(
-    prices.map((p) =>
-      db.mbpItem.updateMany({
-        where: { id: p.itemId, mbpId: id },
-        data: { price: Math.max(0, Math.round(Number(p.price) || 0)) },
-      }),
-    ),
-  );
+  const prices: { itemId: string; price: number }[] = [];
+  for (let k = 1; formData.has(`itemId${k}`); k++) {
+    prices.push({
+      itemId: String(formData.get(`itemId${k}`)),
+      price: Math.max(0, Math.round(parseFloat(String(formData.get(`offer${k}`) ?? "0")) || 0)),
+    });
+  }
+  await db.$transaction([
+    ...prices.map((p) => db.mbpItem.updateMany({ where: { id: p.itemId, mbpId: id }, data: { price: p.price } })),
+    db.mbp.update({
+      where: { id },
+      data: {
+        priceAccAt: new Date(),
+        withPpn: formData.get("withPpn") === "on",
+        ppnPercent: Math.max(0, parseInt(String(formData.get("ppnPercent") ?? "11"), 10) || 0),
+        // the older fixed fields are folded into the lines
+        ongkir: 0,
+        dllPercent: 0,
+        extraCosts: parseExtraCostLines(formData),
+        discountKind: formData.get("discountKind") === "amount" ? "amount" : "percent",
+        discountValue: Math.max(0, parseFloat(String(formData.get("discountValue") ?? "0")) || 0),
+      },
+    }),
+  ]);
   await db.auditLog.create({
-    data: { userId: session.user.id, action: "mbp.price", entity: "Mbp", entityId: id, detail: mbp.mbpNo },
+    data: { userId: session.user.id, action: "mbp.acc", entity: "Mbp", entityId: id, detail: mbp.mbpNo },
   });
   revalidatePath("/mbp");
 }
