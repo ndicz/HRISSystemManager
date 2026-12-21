@@ -11,6 +11,7 @@ import { EditMbpDialog } from "@/components/EditMbpDialog";
 import { MbpPriceDialog } from "@/components/MbpPriceDialog";
 import type { ClientOption } from "@/components/ClientCombobox";
 import { formatActionError } from "@/lib/errors";
+import { SortableTh, useSortableRows } from "@/components/SortableHeader";
 
 type PendingRequest = { id: string; itemName: string; unit: string; qty: number; cost: number; requesterName: string; reqNo?: string | null; projectTitle?: string | null; note?: string | null };
 
@@ -115,6 +116,22 @@ function RowActions({ mbp, clients, siteNames, pendingRequests, onChanged }: { m
 }
 
 export function MbpTable({ mbps, clients, siteNames, pendingRequests, onChanged }: { mbps: MbpRow[]; clients: ClientOption[]; siteNames: string[]; pendingRequests: PendingRequest[]; onChanged?: () => void }) {
+  const rows = mbps.map((m) => ({ m, v: mbpValues(m.items), total: mbpTotal(m.items, m.withPpn, m.ppnPercent) }));
+  const { sorted, sortKey, sortDir, toggleSort } = useSortableRows(rows, ({ m, v, total }, k) => {
+    switch (k) {
+      case "no": return m.mbpNo;
+      case "client": return m.clientName;
+      case "date": return m.date;
+      case "job": return m.jobTitle;
+      case "total": return total;
+      case "penawaran": return v.penawaran;
+      case "nilai": return v.nilaiMbp;
+      case "laba": return v.laba;
+      case "status": return STATUS_LABEL[m.status];
+      default: return null;
+    }
+  });
+  const th = (label: string, key: string) => <SortableTh label={label} sortKey={key} activeKey={sortKey} dir={sortDir} onSort={toggleSort} />;
   if (mbps.length === 0) {
     return <p style={{ fontSize: 13, opacity: 0.6 }}>Belum ada MBP.</p>;
   }
@@ -124,28 +141,27 @@ export function MbpTable({ mbps, clients, siteNames, pendingRequests, onChanged 
       <table className="table">
         <thead>
           <tr>
-            <th>No. MBP</th>
-            <th>Klien</th>
-            <th>Tanggal</th>
-            <th>Pekerjaan</th>
-            <th>Total (+PPN)</th>
-            <th>Penawaran</th>
-            <th>Nilai MBP</th>
-            <th>Laba / Rugi</th>
-            <th>Status</th>
+            {th("No. MBP", "no")}
+            {th("Klien", "client")}
+            {th("Tanggal", "date")}
+            {th("Pekerjaan", "job")}
+            {th("Total (+PPN)", "total")}
+            {th("Penawaran", "penawaran")}
+            {th("Nilai MBP", "nilai")}
+            {th("Laba / Rugi", "laba")}
+            {th("Status", "status")}
             <th></th>
           </tr>
         </thead>
         <tbody>
-          {mbps.map((m) => {
-            const v = mbpValues(m.items);
+          {sorted.map(({ m, v, total }) => {
             return (
             <tr key={m.id}>
               <td>{m.mbpNo}</td>
               <td>{m.clientName}</td>
               <td className="text-muted">{m.date.toLocaleDateString("id-ID")}</td>
               <td className="text-muted">{m.jobTitle || "-"}</td>
-              <td style={{ fontWeight: 600 }}>{formatRp(mbpTotal(m.items, m.withPpn, m.ppnPercent))}</td>
+              <td style={{ fontWeight: 600 }}>{formatRp(total)}</td>
               <td>{formatRp(v.penawaran)}</td>
               <td>{formatRp(v.nilaiMbp)}</td>
               <td style={{ color: v.laba < 0 ? "var(--color-danger)" : undefined }}>
