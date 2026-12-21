@@ -105,7 +105,7 @@ export function MbpRequestForm({
                 <div style={{ display: "grid", gap: 6, minWidth: showCost ? 760 : 640 }}>
                   <div style={{ ...rowGrid, fontSize: 11, opacity: 0.7 }}>
                     <span>No</span><span>Barang</span><span>Satuan</span><span>Jumlah</span>
-                    {showCost && <span>Harga asli</span>}<span>Remarks</span><span />
+                    {showCost && <span>Harga</span>}<span>Remarks</span><span />
                   </div>
                   {rows.map((r, idx) => {
                     const i = idx + 1;

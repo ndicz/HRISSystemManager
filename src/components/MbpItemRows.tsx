@@ -43,7 +43,7 @@ export function MbpItemRows({
         <div style={{ display: "grid", gap: 6, minWidth: locked ? 860 : 980 }}>
           <div style={{ ...GRID, fontSize: 11, opacity: 0.7 }}>
             <span>No</span><span>Barang</span>{!locked && <span>Spesifikasi</span>}<span>Satuan</span><span>Vol</span>
-            <span>Harga asli</span><span>Biaya lain</span><span>Markup %</span><span>Harga jual</span><span style={{ textAlign: "right" }}>Jumlah asli</span><span />
+            <span>Harga</span><span>Biaya lain</span><span>Markup %</span><span>Harga jual</span><span style={{ textAlign: "right" }}>Jumlah</span><span />
           </div>
           {rows.map((row, idx) => {
             const i = idx + 1;
@@ -76,7 +76,7 @@ export function MbpItemRows({
                   type="number"
                   inputMode="numeric"
                   disabled={row.cost <= 0}
-                  title={row.cost <= 0 ? "Isi harga asli dulu" : undefined}
+                  title={row.cost <= 0 ? "Isi harga dulu" : undefined}
                   value={row.price > 0 ? markupPercentOf(row.cost, row.price) : ""}
                   placeholder="0"
                   onChange={(e) => {
