@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { advanceMbpStatus, rejectMbpByClient, cancelMbp, convertMbpToInvoice } from "@/app/(app)/mbp/actions";
+import { markMbpWon, rejectMbpByClient, convertMbpToInvoice } from "@/app/(app)/mbp/actions";
 import { formatRp } from "@/lib/payroll";
 import { mbpTotal } from "@/lib/finance";
 import { mbpValues } from "@/lib/mbpValue";
@@ -11,7 +11,7 @@ import { EditMbpDialog } from "@/components/EditMbpDialog";
 import type { ClientOption } from "@/components/ClientCombobox";
 import { formatActionError } from "@/lib/errors";
 
-type PendingRequest = { id: string; itemName: string; unit: string; qty: number; cost: number; requesterName: string; reqNo?: string | null; projectTitle?: string | null };
+type PendingRequest = { id: string; itemName: string; unit: string; qty: number; cost: number; requesterName: string; reqNo?: string | null; projectTitle?: string | null; note?: string | null };
 
 type MbpRow = {
   id: string;
@@ -26,7 +26,7 @@ type MbpRow = {
   ppnPercent: number;
   status: string;
   invoiceBjId: string | null;
-  items: { desc: string; spec?: string | null; unit?: string | null; otherCost?: number; qty: number; cost: number; price: number }[];
+  items: { desc: string; spec?: string | null; unit?: string | null; note?: string | null; otherCost?: number; qty: number; cost: number; price: number }[];
   ongkir?: number; dllPercent?: number; reqNo?: string | null;
 };
 
@@ -40,23 +40,21 @@ const STATUS_TAG: Record<string, string> = {
 const STATUS_LABEL: Record<string, string> = {
   draft: "Draft",
   terkirim: "Terkirim",
-  disetujui_klien: "Disetujui Klien",
-  ditolak_klien: "Ditolak Klien",
+  disetujui_klien: "Berhasil",
+  ditolak_klien: "Gagal",
   dibatalkan: "Dibatalkan",
 };
-const ADVANCE_LABEL: Record<string, string> = { draft: "Kirim ke klien", terkirim: "Tandai disetujui klien" };
 
 function RowActions({ mbp, clients, siteNames, pendingRequests, onChanged }: { mbp: MbpRow; clients: ClientOption[]; siteNames: string[]; pendingRequests: PendingRequest[]; onChanged?: () => void }) {
   const router = useRouter();
   const [advPending, startAdv] = useTransition();
   const [rejPending, startRej] = useTransition();
-  const [cancelPending, startCancel] = useTransition();
   const [convPending, startConv] = useTransition();
   const [error, setError] = useState("");
 
-  const canAdvance = mbp.status === "draft" || mbp.status === "terkirim";
-  const canReject = mbp.status === "terkirim";
-  const canCancel = !mbp.invoiceBjId && (mbp.status === "draft" || mbp.status === "terkirim" || mbp.status === "disetujui_klien");
+  // Penawaran steps kept short: print it, then mark it berhasil or gagal;
+  // a successful one can then (optionally) become an invoice.
+  const open = mbp.status === "draft" || mbp.status === "terkirim";
   const canConvert = mbp.status === "disetujui_klien" && !mbp.invoiceBjId;
   // Matches updateMbp's own guard server-side — once cancelled or already
   // converted to an invoice, the figures are locked.
@@ -84,29 +82,23 @@ function RowActions({ mbp, clients, siteNames, pendingRequests, onChanged }: { m
           Edit
         </button>
       )}
-      {canAdvance && (
-        <button type="button" className="btn btn-ghost" disabled={advPending} onClick={() => run(() => advanceMbpStatus(mbp.id, mbp.status), startAdv)}>
-          {ADVANCE_LABEL[mbp.status]}
+      <a className="btn btn-ghost" href={`${BASE_PATH}/print/mbp/${mbp.id}`} target="_blank" rel="noopener noreferrer">Cetak penawaran</a>
+      {open && (
+        <button type="button" className="btn btn-ghost" disabled={advPending} onClick={() => run(() => markMbpWon(mbp.id), startAdv, `Tandai penawaran "${mbp.mbpNo}" berhasil?`)}>
+          Berhasil
         </button>
       )}
-      {canReject && (
-        <button type="button" className="btn btn-ghost" disabled={rejPending} onClick={() => run(() => rejectMbpByClient(mbp.id), startRej, `Tandai MBP "${mbp.mbpNo}" ditolak klien?`)}>
-          Klien menolak
+      {open && (
+        <button type="button" className="btn btn-ghost" disabled={rejPending} onClick={() => run(() => rejectMbpByClient(mbp.id), startRej, `Tandai penawaran "${mbp.mbpNo}" gagal? Request-nya kembali ke daftar MBP.`)}>
+          Gagal
         </button>
       )}
       {canConvert && (
-        <button type="button" className="btn btn-primary" disabled={convPending} onClick={() => run(() => convertMbpToInvoice(mbp.id), startConv)}>
-          {convPending ? "Memproses…" : "Jadikan Invoice"}
+        <button type="button" className="btn btn-primary" disabled={convPending} onClick={() => run(() => convertMbpToInvoice(mbp.id), startConv, "Jadikan invoice?")}>
+          {convPending ? "Memproses…" : "Jadikan invoice"}
         </button>
       )}
-      {mbp.invoiceBjId && <span className="tag tag-accent">Sudah jadi Invoice</span>}
-      <a className="btn btn-ghost" href={`${BASE_PATH}/print/mbp-budget/${mbp.id}`} target="_blank" rel="noopener noreferrer">Cetak budget</a>
-      <a className="btn btn-ghost" href={`${BASE_PATH}/print/mbp/${mbp.id}`} target="_blank" rel="noopener noreferrer">Cetak penawaran</a>
-      {canCancel && (
-        <button type="button" className="btn btn-ghost" disabled={cancelPending} onClick={() => run(() => cancelMbp(mbp.id), startCancel, `Batalkan MBP "${mbp.mbpNo}"?`)}>
-          Batalkan
-        </button>
-      )}
+      {mbp.invoiceBjId && <span className="tag tag-accent">Sudah jadi invoice</span>}
       {error && <span style={{ fontSize: 12, color: "var(--color-danger)" }}>{error}</span>}
     </span>
   );

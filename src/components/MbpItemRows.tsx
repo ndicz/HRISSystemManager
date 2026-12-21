@@ -3,24 +3,20 @@
 import { formatRp } from "@/lib/payroll";
 import { RupiahInput } from "@/components/RupiahInput";
 
-// One MBP item per line, like the budgeting plan sheet. priceRev only
-// increments when the price is set from the markup % — bumping it remounts
-// the price input so it shows the new value; plain typing never touches it.
+// One MBP item per line, like the budgeting plan sheet: only the price and
+// other costs are filled in here. The selling price (price) belongs to the
+// Penawaran stage and is only carried through unchanged.
 export type MbpItemRow = {
-  rowId: number; desc: string; spec: string; unit: string; otherCost: number;
+  rowId: number; desc: string; spec: string; unit: string; note: string; otherCost: number;
   qty: number; cost: number; price: number; priceRev: number; sourceRequestId: string | null;
 };
 
-function markupPercentOf(cost: number, price: number): number {
-  if (cost <= 0) return 0;
-  return Math.round(((price - cost) / cost) * 100);
-}
 
 const gridOf = (locked: boolean): React.CSSProperties => ({
   display: "grid", gap: 6, alignItems: "center",
   gridTemplateColumns: locked
-    ? "24px minmax(150px,2fr) 70px 50px 115px 105px 64px 115px 100px 28px"
-    : "24px minmax(150px,2fr) minmax(110px,1.4fr) 70px 60px 115px 105px 64px 115px 100px 28px",
+    ? "24px minmax(160px,1.6fr) 80px 60px minmax(140px,1.4fr) 130px 130px 110px 28px"
+    : "24px minmax(140px,1.6fr) minmax(110px,1.2fr) 70px 60px minmax(120px,1.2fr) 130px 130px 110px 28px",
 });
 
 export function MbpItemRows({
@@ -40,10 +36,10 @@ export function MbpItemRows({
     <div className="field" style={{ marginBottom: 0 }}>
       <label>Item</label>
       <div style={{ overflowX: "auto" }}>
-        <div style={{ display: "grid", gap: 6, minWidth: locked ? 860 : 980 }}>
+        <div style={{ display: "grid", gap: 6, minWidth: locked ? 860 : 960 }}>
           <div style={{ ...GRID, fontSize: 11, opacity: 0.7 }}>
-            <span>No</span><span>Barang</span>{!locked && <span>Spesifikasi</span>}<span>Satuan</span><span>Vol</span>
-            <span>Harga</span><span>Biaya lain</span><span>Markup %</span><span>Harga jual</span><span style={{ textAlign: "right" }}>Jumlah</span><span />
+            <span>No</span><span>Barang</span>{!locked && <span>Spesifikasi</span>}<span>Satuan</span><span>Vol</span><span>Keterangan</span>
+            <span>Harga</span><span>Biaya lain-lain</span><span style={{ textAlign: "right" }}>Jumlah</span><span />
           </div>
           {rows.map((row, idx) => {
             const i = idx + 1;
@@ -55,6 +51,8 @@ export function MbpItemRows({
                     <span style={{ fontSize: 13 }}>{row.desc}</span>
                     <span style={{ fontSize: 13 }}>{row.unit}</span>
                     <span style={{ fontSize: 13 }}>{row.qty}</span>
+                    <span style={{ fontSize: 13 }} className={row.note ? undefined : "text-muted"}>{row.note || "-"}</span>
+                    <input type="hidden" name={`note${i}`} value={row.note} />
                     <input type="hidden" name={`desc${i}`} value={row.desc} />
                     <input type="hidden" name={`spec${i}`} value={row.spec} />
                     <input type="hidden" name={`unit${i}`} value={row.unit} />
@@ -66,25 +64,13 @@ export function MbpItemRows({
                     <input className="input" name={`spec${i}`} aria-label={`Spesifikasi ${i}`} value={row.spec} onChange={(e) => updateRow(row.rowId, { spec: e.target.value })} placeholder="Spesifikasi" />
                     <input className="input" name={`unit${i}`} aria-label={`Satuan ${i}`} value={row.unit} onChange={(e) => updateRow(row.rowId, { unit: e.target.value })} placeholder="Satuan" />
                     <input className="input" name={`qty${i}`} aria-label={`Volume ${i}`} type="number" min={1} value={row.qty} onChange={(e) => updateRow(row.rowId, { qty: Math.max(1, parseInt(e.target.value, 10) || 1) })} />
+                    <input className="input" name={`note${i}`} aria-label={`Keterangan ${i}`} value={row.note} onChange={(e) => updateRow(row.rowId, { note: e.target.value })} placeholder="Keterangan" />
                   </>
                 )}
                 <RupiahInput name={`cost${i}`} defaultValue={row.cost} placeholder="0" onValueChange={(v) => updateRow(row.rowId, { cost: v })} />
                 <RupiahInput name={`otherCost${i}`} defaultValue={row.otherCost} placeholder="0" onValueChange={(v) => updateRow(row.rowId, { otherCost: v })} />
-                <input
-                  className="input"
-                  aria-label={`Markup ${i}`}
-                  type="number"
-                  inputMode="numeric"
-                  disabled={row.cost <= 0}
-                  title={row.cost <= 0 ? "Isi harga dulu" : undefined}
-                  value={row.price > 0 ? markupPercentOf(row.cost, row.price) : ""}
-                  placeholder="0"
-                  onChange={(e) => {
-                    const pct = parseInt(e.target.value, 10) || 0;
-                    updateRow(row.rowId, { price: Math.round(row.cost * (1 + pct / 100)), priceRev: row.priceRev + 1 });
-                  }}
-                />
-                <RupiahInput key={`price-${row.rowId}-${row.priceRev}`} name={`price${i}`} defaultValue={row.price} placeholder="0" onValueChange={(v) => updateRow(row.rowId, { price: v })} />
+                {/* harga jual is set later, at the Penawaran stage — carried along untouched */}
+                <input type="hidden" name={`price${i}`} value={row.price} />
                 <span style={{ fontSize: 13, textAlign: "right" }}>{formatRp(row.qty * row.cost + row.otherCost)}</span>
                 <button type="button" className="btn btn-ghost" onClick={() => removeRow(row.rowId)} disabled={rows.length <= 1} aria-label={`Hapus barang ${i}`}>&times;</button>
                 {row.sourceRequestId && <input type="hidden" name={`sourceRequestId${i}`} value={row.sourceRequestId} />}

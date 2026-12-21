@@ -108,7 +108,7 @@ export async function rejectMbpRequests(ids: string[], note?: string) {
   revalidatePath("/mbp");
 }
 
-type MbpItemInput = { desc: string; spec: string | null; unit: string | null; qty: number; cost: number; otherCost: number; price: number; sourceRequestId: string | null };
+type MbpItemInput = { desc: string; spec: string | null; unit: string | null; note: string | null; qty: number; cost: number; otherCost: number; price: number; sourceRequestId: string | null };
 
 // Item rows are desc{i}/qty{i}/cost{i}/price{i}, same indexed-FormData shape
 // as InvoiceBjFormFields — plus an optional sourceRequestId{i} when the row
@@ -125,8 +125,9 @@ function parseMbpItems(formData: FormData): MbpItemInput[] {
     const otherCost = Math.max(0, parseInt(String(formData.get(`otherCost${i}`) ?? "0"), 10) || 0);
     const spec = String(formData.get(`spec${i}`) ?? "").trim() || null;
     const unit = String(formData.get(`unit${i}`) ?? "").trim() || null;
+    const note = String(formData.get(`note${i}`) ?? "").trim() || null;
     const sourceRequestId = String(formData.get(`sourceRequestId${i}`) ?? "").trim() || null;
-    items.push({ desc, spec, unit, qty, cost, otherCost, price, sourceRequestId });
+    items.push({ desc, spec, unit, note, qty, cost, otherCost, price, sourceRequestId });
   }
   return items;
 }
@@ -173,7 +174,7 @@ export async function createMbp(formData: FormData) {
       ongkir,
       dllPercent,
       reqNo: await reqNoOf(items),
-      items: { create: items.map(({ desc, spec, unit, qty, cost, otherCost, price }) => ({ desc, spec, unit, qty, cost, otherCost, price })) },
+      items: { create: items.map(({ desc, spec, unit, note, qty, cost, otherCost, price }) => ({ desc, spec, unit, note, qty, cost, otherCost, price })) },
     },
   }));
 
@@ -242,7 +243,7 @@ export async function updateMbp(id: string, formData: FormData) {
       ongkir,
       dllPercent,
       ...(await reqNoPatch(items)),
-      items: { deleteMany: {}, create: items.map(({ desc, spec, unit, qty, cost, otherCost, price }) => ({ desc, spec, unit, qty, cost, otherCost, price })) },
+      items: { deleteMany: {}, create: items.map(({ desc, spec, unit, note, qty, cost, otherCost, price }) => ({ desc, spec, unit, note, qty, cost, otherCost, price })) },
     },
   });
 
@@ -282,12 +283,25 @@ export async function advanceMbpStatus(id: string, fromStatus: string) {
   revalidatePath("/mbp");
 }
 
+// "Berhasil": the client accepted the penawaran (straight from draft or
+// terkirim — there's no separate "sent" step in the UI any more). Making it
+// an invoice is a separate, optional click afterwards.
+export async function markMbpWon(id: string) {
+  const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
+  const moved = await db.mbp.updateMany({ where: { id, status: { in: ["draft", "terkirim"] } }, data: { status: "disetujui_klien" } });
+  if (moved.count === 0) throw new UserError(MBP_STATUS_CHANGED);
+  await db.auditLog.create({
+    data: { userId: session.user.id, action: "mbp.advance", entity: "Mbp", entityId: id, detail: "disetujui_klien" },
+  });
+  revalidatePath("/mbp");
+}
+
 export async function rejectMbpByClient(id: string) {
   const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
 
   const mbp = await db.mbp.findUnique({ where: { id } });
   if (!mbp) return;
-  if (mbp.status !== "terkirim") throw new UserError("Hanya MBP yang sudah terkirim yang bisa ditandai ditolak klien.");
+  if (mbp.status !== "draft" && mbp.status !== "terkirim") throw new UserError("Penawaran ini sudah ditandai sebelumnya.");
 
   // A rejected MBP is a dead end — the requests it pulled in should go
   // back to the pending pool so they're available for a fresh MBP
@@ -297,7 +311,7 @@ export async function rejectMbpByClient(id: string) {
   // that has to undo the ACC too — back to "menunggu", not left "disetujui"
   // with nothing attached.
   await db.$transaction(async (tx) => {
-    const moved = await tx.mbp.updateMany({ where: { id, status: "terkirim" }, data: { status: "ditolak_klien" } });
+    const moved = await tx.mbp.updateMany({ where: { id, status: { in: ["draft", "terkirim"] } }, data: { status: "ditolak_klien" } });
     if (moved.count === 0) throw new UserError(MBP_STATUS_CHANGED);
     await tx.mbpRequest.updateMany({ where: { mbpId: id }, data: { mbpId: null, status: "menunggu", decidedAt: null, decisionNote: null } });
   });
