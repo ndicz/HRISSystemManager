@@ -9,28 +9,23 @@ import { formatActionError } from "@/lib/errors";
 
 type Item = { id?: string; desc: string; unit?: string | null; qty: number; cost: number; price: number };
 
-// Penawaran stage: harga penawaran per item (what the client is quoted),
-// next to the harga MBP behind it, with a quick "markup %" fill.
+// Penawaran stage: Marketing checks the harga MBP Jibal entered. Every
+// harga penawaran starts at the harga MBP — if it's fine, just ACC it as
+// is; if not, change the prices that need changing, then ACC.
 export function MbpPriceDialog({ mbpId, mbpNo, items, withPpn, ppnPercent, onSuccess }: {
   mbpId: string; mbpNo: string; items: Item[]; withPpn: boolean; ppnPercent: number; onSuccess?: () => void;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [prices, setPrices] = useState<number[]>([]);
-  const [markup, setMarkup] = useState(20);
-  const [ver, setVer] = useState(0); // re-mounts the Rupiah inputs after a bulk fill
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const empty = items.every((i) => !i.price);
 
   function openDialog() {
-    setPrices(items.map((i) => i.price));
+    setPrices(items.map((i) => i.price || i.cost));
     setError("");
     setOpen(true);
-  }
-  function fillMarkup() {
-    setPrices(items.map((i) => Math.round(i.cost * (1 + markup / 100))));
-    setVer((v) => v + 1);
   }
   function save() {
     setError("");
@@ -52,31 +47,31 @@ export function MbpPriceDialog({ mbpId, mbpNo, items, withPpn, ppnPercent, onSuc
 
   return (
     <>
-      <button type="button" className={empty ? "btn btn-primary" : "btn btn-ghost"} onClick={openDialog}>Isi harga</button>
+      <button type="button" className={empty ? "btn btn-primary" : "btn btn-ghost"} onClick={openDialog}>{empty ? "Cek & ACC harga" : "Ubah harga"}</button>
       {open && (
         <div className="dialog-backdrop" onClick={() => setOpen(false)}>
           <div className="dialog" style={{ width: "min(900px, 96vw)", maxHeight: "92vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
-            <div className="dialog-title">Harga penawaran &mdash; {mbpNo}</div>
+            <div className="dialog-title">Cek harga MBP &mdash; {mbpNo}</div>
             <div style={{ display: "grid", gap: "var(--space-3)" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, flexWrap: "wrap" }}>
-                <span>Isi semua dari harga MBP + markup</span>
-                <input className="input" type="number" min={0} aria-label="Markup persen" value={markup} onChange={(e) => setMarkup(Math.max(0, parseFloat(e.target.value) || 0))} style={{ maxWidth: 90 }} />
-                <span>%</span>
-                <button type="button" className="btn btn-ghost" onClick={fillMarkup}>Terapkan</button>
-              </div>
+              <p style={{ fontSize: 13, margin: 0 }} className="text-muted">
+                Harga penawaran awalnya sama dengan harga MBP. Kalau sudah OK, langsung ACC. Kalau belum, ubah harganya dulu.
+              </p>
               <div style={{ overflowX: "auto" }}>
                 <div style={{ display: "grid", gap: 6, minWidth: 680 }}>
                   <div style={{ ...grid, fontSize: 11, opacity: 0.7 }}>
                     <span>No</span><span>Barang</span><span>Vol</span><span style={{ textAlign: "right" }}>Harga MBP</span><span>Harga penawaran</span><span style={{ textAlign: "right" }}>Jumlah</span>
                   </div>
                   {items.map((it, k) => (
-                    <div key={`${ver}-${k}`} style={grid}>
+                    <div key={k} style={grid}>
                       <span style={{ fontSize: 13, textAlign: "center" }}>{k + 1}</span>
                       <span style={{ fontSize: 13 }}>{it.desc}{it.unit ? <span className="text-muted"> ({it.unit})</span> : null}</span>
                       <span style={{ fontSize: 13 }}>{it.qty}</span>
                       <span style={{ fontSize: 13, textAlign: "right" }} className="text-muted">{formatRp(it.cost)}</span>
                       <RupiahInput name={`penawaran${k}`} defaultValue={prices[k] ?? 0} placeholder="0" onValueChange={(v) => setPrices((p) => p.map((x, j) => (j === k ? v : x)))} />
-                      <span style={{ fontSize: 13, textAlign: "right" }}>{formatRp(it.qty * (prices[k] ?? 0))}</span>
+                      <span style={{ fontSize: 13, textAlign: "right" }}>
+                        {formatRp(it.qty * (prices[k] ?? 0))}
+                        {(prices[k] ?? 0) !== it.cost && <span style={{ display: "block", fontSize: 11 }} className="text-muted">diubah</span>}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -91,7 +86,7 @@ export function MbpPriceDialog({ mbpId, mbpNo, items, withPpn, ppnPercent, onSuc
               {error && <p style={{ color: "var(--color-danger)", fontSize: 13, margin: 0 }}>{error}</p>}
               <div className="dialog-actions">
                 <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)}>Batal</button>
-                <button type="button" className="btn btn-primary" disabled={pending} onClick={save}>{pending ? "Menyimpan…" : "Simpan harga"}</button>
+                <button type="button" className="btn btn-primary" disabled={pending} onClick={save}>{pending ? "Menyimpan…" : "ACC harga"}</button>
               </div>
             </div>
           </div>

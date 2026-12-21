@@ -89,7 +89,7 @@ function RowActions({ mbp, clients, siteNames, pendingRequests, onChanged }: { m
         href={`${BASE_PATH}/print/mbp/${mbp.id}`}
         target="_blank"
         rel="noopener noreferrer"
-        onClick={(e) => { if (mbp.items.every((i) => !i.price) && !window.confirm("Harga penawaran belum diisi — semua masih Rp0. Tetap cetak?")) e.preventDefault(); }}
+        onClick={(e) => { if (mbp.items.every((i) => !i.price) && !window.confirm("Harga MBP belum di-ACC — penawaran masih Rp0. Klik \"Cek & ACC harga\" dulu. Tetap cetak?")) e.preventDefault(); }}
       >
         Cetak penawaran
       </a>
