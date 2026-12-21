@@ -2,14 +2,14 @@
 
 import { useState } from "react";
 import { fetchMbpRequests } from "@/app/(app)/mbp/actions";
-import { MbpRequestForm } from "@/components/MbpRequestForm";
+import { MbpRequestForm, draftOf } from "@/components/MbpRequestForm";
 import { MbpRequestTable } from "@/components/MbpRequestTable";
 
 type RequestRow = {
   id: string; itemName: string; unit: string; qty: number; cost: number;
   requesterName: string; siteName: string | null; note: string | null;
   status: string; decisionNote: string | null; mbpId: string | null; createdAt: Date;
-  reqNo?: string | null; projectTitle?: string | null;
+  reqNo?: string | null; projectTitle?: string | null; draftKey?: string | null;
 };
 type ItemOption = { id: string; name: string; unit: string; price: number };
 
@@ -35,7 +35,13 @@ export function MyMbpRequestsPanel({
         <div className="card-kicker">Permintaan Saya</div>
         <MbpRequestForm items={items} employees={[]} siteNames={siteNames} lockedRequesterName={myName} onSuccess={refresh} />
       </div>
-      <MbpRequestTable requests={requests} showDecisions={false} hideCost />
+      <MbpRequestTable
+        requests={requests}
+        showDecisions={false}
+        hideCost
+        onChanged={refresh}
+        renderDraft={(rows) => <MbpRequestForm items={items} employees={[]} siteNames={siteNames} lockedRequesterName={myName} onSuccess={refresh} draft={draftOf(rows)} />}
+      />
     </div>
   );
 }

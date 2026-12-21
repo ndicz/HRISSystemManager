@@ -597,7 +597,8 @@ model MbpRequest {
   requesterName String
   siteName      String?
   note          String?
-  status        String         @default("menunggu") // "menunggu" | "disetujui" | "ditolak"
+  status        String         @default("menunggu") // "draft" | "menunggu" | "disetujui" | "ditolak"
+  draftKey      String? // rows of one unsubmitted draft form; cleared on submit
   decidedAt     DateTime?
   decisionNote  String?
   mbpId         String? // diisi begitu ditarik ke sebuah Mbp (mencegah dipakai dobel)
@@ -615,6 +616,7 @@ model MbpRequest {
   createdAt     DateTime       @default(now())
 
   @@index([status])
+  @@index([draftKey])
   @@index([mbpId])
   @@index([reqNo])
 }

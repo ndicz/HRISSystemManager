@@ -11,9 +11,23 @@ import { submitForm } from "@/lib/submitForm";
 
 type ItemOption = { id: string; name: string; unit: string; price: number };
 
+// A saved, not-yet-submitted requisition being continued.
+export type MbpRequestDraft = {
+  draftKey: string; projectTitle: string; requesterName: string;
+  rows: { itemName: string; unit: string; qty: number; cost: number; note: string | null }[];
+};
+
+export const draftOf = (rows: { draftKey?: string | null; projectTitle?: string | null; requesterName: string; itemName: string; unit: string; qty: number; cost: number; note: string | null }[]): MbpRequestDraft => ({
+  draftKey: rows[0]?.draftKey ?? "",
+  projectTitle: rows[0]?.projectTitle ?? "",
+  requesterName: rows[0]?.requesterName ?? "",
+  rows: rows.map((r) => ({ itemName: r.itemName, unit: r.unit, qty: r.qty, cost: r.cost, note: r.note })),
+});
+
 export function MbpRequestForm({
-  employees, lockedRequesterName, onSuccess,
+  employees, lockedRequesterName, onSuccess, draft,
 }: {
+  draft?: MbpRequestDraft;
   items: ItemOption[]; employees: EmployeeOption[]; siteNames: string[];
   // Set when the submitting user is a logged-in field employee (role
   // EMPLOYEE) — the requester picker is hidden entirely and every request
@@ -36,22 +50,26 @@ export function MbpRequestForm({
   // touches Gudang stock — purely for the quotation to the client.
   type Row = { key: number; itemId: string; name: string; unit: string; qty: number; cost: number; note: string };
   const blankRow = (key: number): Row => ({ key, itemId: "", name: "", unit: "", qty: 1, cost: 0, note: "" });
-  const [rows, setRows] = useState<Row[]>([blankRow(1)]);
-  const [nextKey, setNextKey] = useState(2);
+  const draftRows = (): Row[] => draft?.rows.length
+    ? draft.rows.map((r, k) => ({ key: k + 1, itemId: "", name: r.itemName, unit: r.unit, qty: r.qty, cost: r.cost, note: r.note ?? "" }))
+    : [blankRow(1)];
+  const [rows, setRows] = useState<Row[]>(draftRows);
+  const [nextKey, setNextKey] = useState((draft?.rows.length ?? 1) + 1);
   const updateRow = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const addRow = () => { setRows((rs) => [...rs, blankRow(nextKey)]); setNextKey((k) => k + 1); };
   const removeRow = (key: number) => setRows((rs) => (rs.length > 1 ? rs.filter((r) => r.key !== key) : rs));
 
-  const [requesterMode, setRequesterMode] = useState<"pilih" | "manual">(employees.length > 0 ? "pilih" : "manual");
+  const [requesterMode, setRequesterMode] = useState<"pilih" | "manual">(employees.length > 0 && !draft ? "pilih" : "manual");
   const [requesterEmployeeId, setRequesterEmployeeId] = useState("");
-  const [requesterManualName, setRequesterManualName] = useState("");
+  const [requesterManualName, setRequesterManualName] = useState(draft?.requesterName ?? "");
   const requesterName = lockedRequesterName ?? (requesterMode === "pilih" ? (employees.find((e) => e.id === requesterEmployeeId)?.name ?? "") : requesterManualName);
 
-  const [siteName, setSiteName] = useState("");
+  const [siteName, setSiteName] = useState(draft?.projectTitle ?? "");
 
   const filledRows = rows.filter((r) => r.name.trim());
   const totalCost = filledRows.reduce((sum, r) => sum + r.qty * r.cost, 0);
   const canSubmit = !!siteName.trim() && filledRows.length > 0;
+  const canDraft = filledRows.length > 0;
   // A field requester submits what they need, not what it costs — cost/
   // markup is office business, decided later at ACC/MBP-building time.
   const hidePrice = !!lockedRequesterName;
@@ -73,9 +91,11 @@ export function MbpRequestForm({
     try {
       await addMbpRequest(formData);
       setOpen(false);
-      formRef.current?.reset();
-      resetFields();
-      setFormKey((k) => k + 1);
+      if (!draft) {
+        formRef.current?.reset();
+        resetFields();
+        setFormKey((k) => k + 1);
+      }
       if (onSuccess) onSuccess(); else router.refresh();
     } catch (err) {
       setError(formatActionError(err));
@@ -86,12 +106,15 @@ export function MbpRequestForm({
 
   return (
     <>
-      <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>+ Permintaan barang</button>
+      {draft
+        ? <button type="button" className="btn btn-ghost" onClick={() => setOpen(true)}>Lanjutkan</button>
+        : <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>+ Permintaan barang</button>}
       {open && (
         <div className="dialog-backdrop" onClick={() => setOpen(false)}>
           <div className="dialog" style={{ maxWidth: 1040, width: "96vw", maxHeight: "92vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
             <div className="dialog-title">Form permintaan barang (Requisition)</div>
             <form key={formKey} ref={formRef} onSubmit={(e) => submitForm(e, handleSubmit)} style={{ display: "grid", gap: "var(--space-3)" }}>
+              {draft && <input type="hidden" name="draftKey" value={draft.draftKey} />}
               <div className="field" style={{ marginBottom: 0 }}>
                 <label htmlFor="mbp-req-title">Nama project</label>
                 <input className="input" id="mbp-req-title" value={siteName} onChange={(e) => setSiteName(e.target.value)} placeholder="mis. RSCK, Panti Rapih, Borromeus" />
@@ -115,7 +138,7 @@ export function MbpRequestForm({
                         <input className="input" name={`itemName${i}`} aria-label={`Barang ${i}`} value={r.name} autoComplete="off" placeholder="Nama / deskripsi barang" onChange={(e) => { updateRow(r.key, { name: e.target.value }); setError(""); }} />
                         <input className="input" name={`unit${i}`} aria-label={`Satuan ${i}`} value={r.unit} onChange={(e) => updateRow(r.key, { unit: e.target.value })} placeholder="Satuan" />
                         <input className="input" aria-label={`Jumlah ${i}`} name={`qty${i}`} type="number" min={1} value={r.qty} onChange={(e) => updateRow(r.key, { qty: Math.max(1, parseInt(e.target.value, 10) || 1) })} />
-                        {showCost && <RupiahInput name={`cost${i}`} defaultValue={0} onValueChange={(v) => updateRow(r.key, { cost: v })} placeholder="0" />}
+                        {showCost && <RupiahInput name={`cost${i}`} defaultValue={r.cost} onValueChange={(v) => updateRow(r.key, { cost: v })} placeholder="0" />}
                         <input className="input" aria-label={`Remarks ${i}`} name={`note${i}`} value={r.note} onChange={(e) => updateRow(r.key, { note: e.target.value })} placeholder="Kondisi / alasan" />
                         {rows.length > 1 ? <button type="button" className="btn btn-ghost" onClick={() => removeRow(r.key)} aria-label={`Hapus barang ${i}`}>&times;</button> : <span />}
                       </div>
@@ -158,7 +181,8 @@ export function MbpRequestForm({
               {error && <p style={{ color: "var(--color-danger)", fontSize: 13, margin: 0 }}>{error}</p>}
               <div className="dialog-actions">
                 <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)}>Batal</button>
-                <button type="submit" className="btn btn-primary" disabled={pending || !canSubmit || !requesterName}>{pending ? "Menyimpan…" : "Ajukan permintaan"}</button>
+                <button type="submit" name="intent" value="draft" className="btn btn-secondary" disabled={pending || !canDraft || !requesterName}>Simpan draft</button>
+                <button type="submit" name="intent" value="submit" className="btn btn-primary" disabled={pending || !canSubmit || !requesterName}>{pending ? "Menyimpan…" : "Ajukan permintaan"}</button>
               </div>
             </form>
           </div>

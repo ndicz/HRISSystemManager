@@ -102,3 +102,9 @@ export const MBP_STATUS_LABEL: Record<string, string> = {
   ditolak_klien: "Ditolak klien",
   dibatalkan: "Dibatalkan",
 };
+
+// Requests anyone in the office sees: everything except other people's
+// unsubmitted drafts.
+export const mbpRequestVisibleTo = (userId: string) => ({
+  OR: [{ status: { not: "draft" } }, { createdById: userId }],
+});
