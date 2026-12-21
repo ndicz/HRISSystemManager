@@ -64,7 +64,7 @@ export function PrintDocumentInner({
       <div className="doc-meta">{meta}</div>
       {children}
       {approvedNote ? (
-        <div style={{ marginTop: 28, padding: "10px 14px", border: "1.5px solid #2e7d32", color: "#2e7d32", borderRadius: 6, fontWeight: 600, display: "inline-block" }}>
+        <div style={{ marginTop: 28, padding: "10px 14px", border: "1.5px solid #2e7d32", color: "#2e7d32", borderRadius: 6, fontWeight: 600, display: "inline-block", fontFamily: "system-ui, sans-serif", fontSize: 13 }}>
           &#10003; {approvedNote}
         </div>
       ) : (
