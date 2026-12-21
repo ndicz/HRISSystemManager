@@ -122,8 +122,9 @@ function GroupedRequestList({
     byKey.set(key, [...(byKey.get(key) ?? []), r]);
   }
   const groups = [...byKey.entries()].map(([key, rows]) => {
-    const waiting = rows.filter((r) => r.status === "menunggu");
-    const status = rows.every((r) => r.status === "draft") ? "draft" : waiting.length > 0 ? "menunggu" : rows.every((r) => r.status === "ditolak") ? "ditolak" : "disetujui";
+    // reserved by a draft MBP: still "menunggu" but not free for another MBP
+    const waiting = rows.filter((r) => r.status === "menunggu" && !r.mbpId);
+    const status = rows.every((r) => r.status === "draft") ? "draft" : rows.some((r) => r.status === "menunggu") ? "menunggu" : rows.every((r) => r.status === "ditolak") ? "ditolak" : "disetujui";
     return { key, rows, waiting, status, first: rows[0] };
   });
   const { sorted, sortKey, sortDir, toggleSort } = useSortableRows(groups, (g, k) => {
@@ -174,7 +175,7 @@ function GroupedRequestList({
                 <td>
                   <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
                     <span className={STATUS_TAG[status]}>{STATUS_LABEL[status]}</span>
-                    {office && inMbp && <span className="tag tag-outline">Sudah di MBP</span>}
+                    {office && inMbp && <span className="tag tag-outline">{status === "menunggu" ? "Di draft MBP" : "Sudah di MBP"}</span>}
                   </span>
                 </td>
                 <td>{first.decisionNote || <span className="text-muted">-</span>}</td>

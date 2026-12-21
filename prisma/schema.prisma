@@ -642,7 +642,9 @@ model Mbp {
   extraCosts       Json         @default("[]") // biaya lain-lain: [{ label, kind: percent|amount, value }]
   discountKind     String       @default("percent") // diskon under the tax: percent | amount
   discountValue    Float        @default(0)
-  priceAccAt       DateTime?    // harga penawaran di-ACC Marketing — baru boleh dicetak
+  priceAccAt       DateTime? // harga penawaran di-ACC Marketing — baru boleh dicetak
+  companyKey       String? // perusahaan pada kop penawaran (lib/companies), dipilih saat ACC pertama
+  isDraft          Boolean      @default(false) // MBP disimpan sebagai draft: belum bernomor, belum masuk Penawaran
   reqNo            String? // nomor request sumber (RQ.WSP.xxx), diturunkan dari request yang ditarik
   status           String       @default("draft") // "draft" | "terkirim" | "disetujui_klien" | "ditolak_klien" | "dibatalkan"
   items            MbpItem[]
@@ -657,17 +659,18 @@ model Mbp {
 }
 
 model MbpItem {
-  id        String  @id @default(cuid())
-  mbpId     String
-  mbp       Mbp     @relation(fields: [mbpId], references: [id], onDelete: Cascade)
-  desc      String
-  qty       Int
-  spec      String? // spesifikasi barang
-  unit      String? // satuan
-  otherCost Int     @default(0) // biaya lain-lain per baris
-  note      String? // keterangan/remarks, dibawa dari request
-  cost      Int // internal, tidak pernah dicetak di dokumen ke klien
-  price     Int // harga jual bermarkup — yang dicetak, dan yang jadi InvoiceBjItem.price saat konversi
+  id              String  @id @default(cuid())
+  mbpId           String
+  mbp             Mbp     @relation(fields: [mbpId], references: [id], onDelete: Cascade)
+  desc            String
+  qty             Int
+  spec            String? // spesifikasi barang
+  unit            String? // satuan
+  otherCost       Int     @default(0) // biaya lain-lain per baris
+  note            String? // keterangan/remarks, dibawa dari request
+  cost            Int // internal, tidak pernah dicetak di dokumen ke klien
+  price           Int // harga jual bermarkup — yang dicetak, dan yang jadi InvoiceBjItem.price saat konversi
+  sourceRequestId String? // MbpRequest asal baris ini
 }
 
 // ── CRM (marketing pipeline) ────────────────────────────────────────────

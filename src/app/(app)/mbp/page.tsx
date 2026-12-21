@@ -101,6 +101,8 @@ export default async function MbpPage() {
     discountKind: m.discountKind,
     discountValue: m.discountValue,
     priceAccAt: m.priceAccAt,
+    companyKey: m.companyKey,
+    isDraft: m.isDraft,
     reqNo: m.reqNo,
     status: m.status,
     invoiceBjId: m.invoiceBjId,
