@@ -112,7 +112,7 @@ export function MbpRequestForm({
       {open && (
         <div className="dialog-backdrop" onClick={() => setOpen(false)}>
           <div className="dialog" style={{ maxWidth: 1040, width: "96vw", maxHeight: "92vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
-            <div className="dialog-title">Form permintaan barang (Requisition)</div>
+            <div className="dialog-title">Form permintaan barang (Requisition){draft ? " — Draft" : ""}</div>
             <form key={formKey} ref={formRef} onSubmit={(e) => submitForm(e, handleSubmit)} style={{ display: "grid", gap: "var(--space-3)" }}>
               {draft && <input type="hidden" name="draftKey" value={draft.draftKey} />}
               <div className="field" style={{ marginBottom: 0 }}>
