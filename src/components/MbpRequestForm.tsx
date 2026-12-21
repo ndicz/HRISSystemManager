@@ -56,7 +56,12 @@ export function MbpRequestForm({
   const [rows, setRows] = useState<Row[]>(draftRows);
   const [nextKey, setNextKey] = useState((draft?.rows.length ?? 1) + 1);
   const updateRow = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const addRow = () => { setRows((rs) => [...rs, blankRow(nextKey)]); setNextKey((k) => k + 1); };
+  const listRef = useRef<HTMLDivElement>(null);
+  // a newly added row lands at the bottom of the scrolling list — bring it into view
+  const addRow = () => {
+    setRows((rs) => [...rs, blankRow(nextKey)]); setNextKey((k) => k + 1);
+    requestAnimationFrame(() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight }));
+  };
   const removeRow = (key: number) => setRows((rs) => (rs.length > 1 ? rs.filter((r) => r.key !== key) : rs));
 
   const [requesterMode, setRequesterMode] = useState<"pilih" | "manual">(employees.length > 0 && !draft ? "pilih" : "manual");
@@ -124,9 +129,9 @@ export function MbpRequestForm({
 
               <div className="field" style={{ marginBottom: 0 }}>
                 <label>Barang yang diminta</label>
-                <div style={{ overflowX: "auto" }}>
+                <div className="row-list" ref={listRef}>
                 <div style={{ display: "grid", gap: 6, minWidth: showCost ? 760 : 640 }}>
-                  <div style={{ ...rowGrid, fontSize: 11, opacity: 0.7 }}>
+                  <div className="row-list-head" style={{ ...rowGrid, fontSize: 11 }}>
                     <span>No</span><span>Barang</span><span>Satuan</span><span>Jumlah</span>
                     {showCost && <span>Harga</span>}<span>Remarks</span><span />
                   </div>

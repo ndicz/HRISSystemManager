@@ -336,17 +336,23 @@ img { display: block; max-width: 100%; }
 .dialog:has(> .dialog-body):has(> .dialog-actions) { overflow: hidden !important; }
 .dialog:has(> .dialog-body):has(> .dialog-actions) > .dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 
+/* A list of input rows (barang, item, rentang…) scrolls inside itself —
+   about five rows show, the rest scroll — so the fields and buttons
+   below the list stay in view. The column header row stays pinned. */
+.row-list { max-height: min(42vh, 260px); overflow: auto; overscroll-behavior: contain; }
+.row-list .row-list-head { position: sticky; top: 0; z-index: 2; background: var(--color-surface); padding-bottom: 2px; color: color-mix(in srgb, var(--color-text) 70%, transparent); }
+
 /* The browser's default scrollbar on a tall dialog-body renders as a wide,
    pale overlay pill (especially on macOS/Android Chrome) that reads as a
    stray white smudge next to the content instead of a scroll affordance.
    Thinner + theme-colored so it recedes instead of standing out. */
-.dialog, .dialog-body, .dialog > form, .table {
+.dialog, .dialog-body, .dialog > form, .row-list, .table {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--color-text) 25%, transparent) transparent;
 }
-.dialog::-webkit-scrollbar, .dialog-body::-webkit-scrollbar, .dialog > form::-webkit-scrollbar, .table::-webkit-scrollbar { width: 6px; height: 6px; }
-.dialog::-webkit-scrollbar-track, .dialog-body::-webkit-scrollbar-track, .dialog > form::-webkit-scrollbar-track, .table::-webkit-scrollbar-track { background: transparent; }
-.dialog::-webkit-scrollbar-thumb, .dialog-body::-webkit-scrollbar-thumb, .dialog > form::-webkit-scrollbar-thumb, .table::-webkit-scrollbar-thumb {
+.dialog::-webkit-scrollbar, .dialog-body::-webkit-scrollbar, .dialog > form::-webkit-scrollbar, .row-list::-webkit-scrollbar, .table::-webkit-scrollbar { width: 6px; height: 6px; }
+.dialog::-webkit-scrollbar-track, .dialog-body::-webkit-scrollbar-track, .dialog > form::-webkit-scrollbar-track, .row-list::-webkit-scrollbar-track, .table::-webkit-scrollbar-track { background: transparent; }
+.dialog::-webkit-scrollbar-thumb, .dialog-body::-webkit-scrollbar-thumb, .dialog > form::-webkit-scrollbar-thumb, .row-list::-webkit-scrollbar-thumb, .table::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--color-text) 25%, transparent);
   border-radius: 10px;
 }

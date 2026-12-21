@@ -175,7 +175,7 @@ export function LatenessBracketDialog({
 
             <div className="field" style={{ marginBottom: 0 }}>
               <label>Rentang menit telat &rarr; potongan</label>
-              <div style={{ display: "grid", gap: 6 }}>
+              <div className="row-list" style={{ display: "grid", gap: 6, alignContent: "start" }}>
                 {rows.map((row) => (
                   <div key={row.rowId} style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr 1.4fr auto", gap: 6, alignItems: "center" }}>
                     <input
