@@ -103,10 +103,12 @@ function GroupedRequestList({
         <thead>
           <tr>
             <th>Tanggal</th>
-            <th>No. Request / Project</th>
+            <th>No. Request</th>
+            <th>Project</th>
             <th>Barang</th>
             {office && <th>Peminta</th>}
             <th>Status</th>
+            <th>Keterangan</th>
             <th></th>
           </tr>
         </thead>
@@ -119,10 +121,8 @@ function GroupedRequestList({
             return (
               <tr key={key}>
                 <td className="text-muted">{first.createdAt.toLocaleDateString("id-ID")}</td>
-                <td>
-                  <div style={{ fontWeight: 600, fontSize: 12 }}>{first.reqNo ?? "-"}</div>
-                  {(first.projectTitle || first.siteName) && <div style={{ fontSize: 12 }}>{first.projectTitle || first.siteName}</div>}
-                </td>
+                <td style={{ fontWeight: 600, whiteSpace: "nowrap" }}>{first.reqNo ?? "-"}</td>
+                <td>{first.projectTitle || first.siteName || "-"}</td>
                 <td>
                   <details>
                     <summary style={{ cursor: "pointer", fontSize: 13 }}>{rows.length} barang</summary>
@@ -137,8 +137,8 @@ function GroupedRequestList({
                     <span className={STATUS_TAG[status]}>{STATUS_LABEL[status]}</span>
                     {office && inMbp && <span className="tag tag-outline">Sudah di MBP</span>}
                   </span>
-                  {first.decisionNote && <div style={{ fontSize: 11, opacity: 0.6 }}>&ldquo;{first.decisionNote}&rdquo;</div>}
                 </td>
+                <td>{first.decisionNote || <span className="text-muted">-</span>}</td>
                 <td>
                   <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)", whiteSpace: "nowrap" }}>
                     <a href={`${BASE_PATH}/print/requisition/${first.id}`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">Cetak form</a>
