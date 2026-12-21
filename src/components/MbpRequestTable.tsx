@@ -173,10 +173,10 @@ function GroupedRequestList({
                 </td>
                 {office && <td>{first.requesterName}</td>}
                 <td>
-                  <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
-                    <span className={STATUS_TAG[status]}>{STATUS_LABEL[status]}</span>
-                    {office && inMbp && <span className="tag tag-outline">{status === "menunggu" ? "Di draft MBP" : "Sudah di MBP"}</span>}
-                  </span>
+                  {/* one status only: once pulled into an MBP that says it all */}
+                  {office && inMbp
+                    ? <span className={status === "menunggu" ? "tag tag-outline" : "tag tag-accent"}>{status === "menunggu" ? "Di draft MBP" : "Sudah di MBP"}</span>
+                    : <span className={STATUS_TAG[status]}>{STATUS_LABEL[status]}</span>}
                 </td>
                 <td>{first.decisionNote || <span className="text-muted">-</span>}</td>
                 <td>
