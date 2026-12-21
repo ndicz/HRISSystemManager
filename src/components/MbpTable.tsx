@@ -1,18 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { markMbpWon, rejectMbpByClient, convertMbpToInvoice } from "@/app/(app)/mbp/actions";
 import { formatRp } from "@/lib/payroll";
 import { mbpDocValues, penawaranBudgetOf } from "@/lib/mbpValue";
-import { BASE_PATH } from "@/lib/basePath";
-import { MbpPriceDialog } from "@/components/MbpPriceDialog";
-import { formatActionError } from "@/lib/errors";
 import { SortableTh, useSortableRows } from "@/components/SortableHeader";
 
 
-type MbpRow = {
+export type MbpRow = {
   id: string;
   mbpNo: string;
   clientId: string | null;
@@ -44,68 +38,9 @@ const STATUS_LABEL: Record<string, string> = {
   dibatalkan: "Dibatalkan",
 };
 
-function RowActions({ mbp, onChanged }: { mbp: MbpRow; onChanged?: () => void }) {
-  const router = useRouter();
-  const [advPending, startAdv] = useTransition();
-  const [rejPending, startRej] = useTransition();
-  const [convPending, startConv] = useTransition();
-  const [error, setError] = useState("");
-
-  // Penawaran steps kept short: print it, then mark it berhasil or gagal;
-  // a successful one can then (optionally) become an invoice.
-  const open = mbp.status === "draft" || mbp.status === "terkirim";
-  // a penawaran is only printed / marked berhasil once Marketing ACC'd the prices
-  const acc = !!mbp.priceAccAt;
-  const canConvert = mbp.status === "disetujui_klien" && !mbp.invoiceBjId;
-  // Matches updateMbp's own guard server-side — once cancelled or already
-  // converted to an invoice, the figures are locked.
-  const canEdit = mbp.status !== "dibatalkan" && !mbp.invoiceBjId;
-
-  function run(action: () => Promise<void>, start: typeof startAdv, confirmMsg?: string) {
-    if (confirmMsg && !window.confirm(confirmMsg)) return;
-    setError("");
-    start(async () => {
-      try {
-        await action();
-        if (onChanged) onChanged(); else router.refresh();
-      } catch (err) {
-        setError(formatActionError(err));
-      }
-    });
-  }
-
-  return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap" }}>
-      <Link className="btn btn-ghost" href={`/mbp/${mbp.id}?from=penawaran`}>Detail</Link>
-      {/* no separate Edit — "Cek & ACC harga" is where a created MBP is changed */}
-      {canEdit && <MbpPriceDialog mbp={mbp} onSuccess={onChanged} />}
-      {acc ? (
-        <a className="btn btn-ghost" href={`${BASE_PATH}/print/mbp/${mbp.id}`} target="_blank" rel="noopener noreferrer">Cetak penawaran</a>
-      ) : (
-        <button type="button" className="btn btn-ghost" disabled title="Harga belum di-ACC — klik &quot;Cek & ACC harga&quot; dulu.">Cetak penawaran</button>
-      )}
-      {open && (
-        <button type="button" className="btn btn-ghost" disabled={advPending || !acc} title={acc ? undefined : "Harga belum di-ACC."} onClick={() => run(() => markMbpWon(mbp.id), startAdv, `Tandai penawaran "${mbp.mbpNo}" berhasil?`)}>
-          Berhasil
-        </button>
-      )}
-      {open && (
-        <button type="button" className="btn btn-ghost" disabled={rejPending} onClick={() => run(() => rejectMbpByClient(mbp.id), startRej, `Tandai penawaran "${mbp.mbpNo}" gagal? Request-nya kembali ke daftar MBP.`)}>
-          Gagal
-        </button>
-      )}
-      {canConvert && (
-        <button type="button" className="btn btn-primary" disabled={convPending} onClick={() => run(() => convertMbpToInvoice(mbp.id), startConv, "Jadikan invoice?")}>
-          {convPending ? "Memproses…" : "Jadikan invoice"}
-        </button>
-      )}
-      {mbp.invoiceBjId && <span className="tag tag-accent">Sudah jadi invoice</span>}
-      {error && <span style={{ fontSize: 12, color: "var(--color-danger)" }}>{error}</span>}
-    </span>
-  );
-}
-
-export function MbpTable({ mbps, onChanged }: { mbps: MbpRow[]; onChanged?: () => void }) {
+// Overview only — every change (cek & ACC harga, berhasil/gagal, invoice)
+// happens on the detail page.
+export function MbpTable({ mbps }: { mbps: MbpRow[] }) {
   const rows = mbps.map((m) => ({ m, v: mbpDocValues(m), total: penawaranBudgetOf(m).grand }));
   const { sorted, sortKey, sortDir, toggleSort } = useSortableRows(rows, ({ m, v, total }, k) => {
     switch (k) {
@@ -164,7 +99,7 @@ export function MbpTable({ mbps, onChanged }: { mbps: MbpRow[]; onChanged?: () =
                   {!m.priceAccAt && m.status !== "dibatalkan" && <span className="tag tag-outline">{m.priceDraftAt ? "Draft penawaran" : "Belum ACC"}</span>}
                 </span>
               </td>
-              <td><RowActions mbp={m} onChanged={onChanged} /></td>
+              <td><Link className="btn btn-ghost" href={`/mbp/${m.id}?from=penawaran`}>Detail</Link></td>
             </tr>
             );
           })}
