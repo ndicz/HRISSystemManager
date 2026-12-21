@@ -640,6 +640,7 @@ model Mbp {
   extraCosts       Json         @default("[]") // biaya lain-lain: [{ label, kind: percent|amount, value }]
   discountKind     String       @default("percent") // diskon under the tax: percent | amount
   discountValue    Float        @default(0)
+  priceAccAt       DateTime?    // harga penawaran di-ACC Marketing — baru boleh dicetak
   reqNo            String? // nomor request sumber (RQ.WSP.xxx), diturunkan dari request yang ditarik
   status           String       @default("draft") // "draft" | "terkirim" | "disetujui_klien" | "ditolak_klien" | "dibatalkan"
   items            MbpItem[]

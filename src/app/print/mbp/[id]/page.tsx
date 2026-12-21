@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requirePageAccess } from "@/lib/authz";
 import { formatRp } from "@/lib/payroll";
-import { terbilang, invoiceBjSubtotal, mbpPpnValue, mbpTotal } from "@/lib/finance";
+import { terbilang } from "@/lib/finance";
+import { penawaranBudgetOf, extraCostLabel } from "@/lib/mbpValue";
 import { PrintDocument } from "@/components/print/PrintDocument";
 
 export default async function MbpPrintPage({ params }: { params: Promise<{ id: string }> }) {
@@ -15,9 +16,18 @@ export default async function MbpPrintPage({ params }: { params: Promise<{ id: s
   const clientAddress = mbp.client?.address ?? "-";
   // Cost is deliberately never read here — this is the client-facing
   // document, only qty/price/total (the marked-up sell price) are shown.
-  const subtotal = invoiceBjSubtotal(mbp.items);
-  const ppn = mbpPpnValue(mbp.items, mbp.withPpn, mbp.ppnPercent);
-  const total = mbpTotal(mbp.items, mbp.withPpn, mbp.ppnPercent);
+  // Not printable until Marketing has checked and ACC'd the prices.
+  if (!mbp.priceAccAt) {
+    return (
+      <div style={{ fontFamily: "system-ui, sans-serif", maxWidth: 520, margin: "80px auto", padding: 24, textAlign: "center" }}>
+        <h1 style={{ fontSize: 20 }}>Penawaran belum bisa dicetak</h1>
+        <p>Harga penawaran untuk dokumen ini belum di-ACC. Buka halaman MBP, tab Penawaran, lalu klik &ldquo;Cek &amp; ACC harga&rdquo;.</p>
+      </div>
+    );
+  }
+  const b = penawaranBudgetOf(mbp);
+  const total = b.grand;
+  const right = { textAlign: "right", fontFamily: "system-ui, sans-serif", borderBottom: "none" } as const;
 
   return (
     <PrintDocument
@@ -60,13 +70,25 @@ export default async function MbpPrintPage({ params }: { params: Promise<{ id: s
             </tr>
           ))}
           <tr>
-            <td colSpan={3} style={{ textAlign: "right", fontFamily: "system-ui, sans-serif", borderBottom: "none" }}>Subtotal</td>
-            <td>{formatRp(subtotal)}</td>
+            <td colSpan={3} style={right}>Subtotal</td>
+            <td>{formatRp(b.total)}</td>
           </tr>
+          {b.lines.map((x, j) => (
+            <tr key={j}>
+              <td colSpan={3} style={right}>{extraCostLabel(x)}</td>
+              <td>{formatRp(x.amount)}</td>
+            </tr>
+          ))}
           {mbp.withPpn && (
             <tr>
-              <td colSpan={3} style={{ textAlign: "right", fontFamily: "system-ui, sans-serif", borderBottom: "none" }}>PPN {mbp.ppnPercent}%</td>
-              <td>{formatRp(ppn)}</td>
+              <td colSpan={3} style={right}>PPN {mbp.ppnPercent}%</td>
+              <td>{formatRp(b.tax)}</td>
+            </tr>
+          )}
+          {b.discount > 0 && (
+            <tr>
+              <td colSpan={3} style={right}>Diskon{mbp.discountKind === "amount" ? "" : ` ${mbp.discountValue}%`}</td>
+              <td>-{formatRp(b.discount)}</td>
             </tr>
           )}
           <tr className="total">

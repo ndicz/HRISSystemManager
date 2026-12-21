@@ -4,16 +4,12 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { markMbpWon, rejectMbpByClient, convertMbpToInvoice } from "@/app/(app)/mbp/actions";
 import { formatRp } from "@/lib/payroll";
-import { mbpTotal } from "@/lib/finance";
-import { mbpValues } from "@/lib/mbpValue";
+import { mbpValues, penawaranBudgetOf } from "@/lib/mbpValue";
 import { BASE_PATH } from "@/lib/basePath";
-import { EditMbpDialog } from "@/components/EditMbpDialog";
 import { MbpPriceDialog } from "@/components/MbpPriceDialog";
-import type { ClientOption } from "@/components/ClientCombobox";
 import { formatActionError } from "@/lib/errors";
 import { SortableTh, useSortableRows } from "@/components/SortableHeader";
 
-type PendingRequest = { id: string; itemName: string; unit: string; qty: number; cost: number; requesterName: string; reqNo?: string | null; projectTitle?: string | null; note?: string | null };
 
 type MbpRow = {
   id: string;
@@ -29,7 +25,7 @@ type MbpRow = {
   status: string;
   invoiceBjId: string | null;
   items: { id?: string; desc: string; spec?: string | null; unit?: string | null; note?: string | null; otherCost?: number; qty: number; cost: number; price: number }[];
-  ongkir?: number; dllPercent?: number; extraCosts?: unknown; discountKind?: string; discountValue?: number; reqNo?: string | null;
+  ongkir?: number; dllPercent?: number; extraCosts?: unknown; discountKind?: string; discountValue?: number; priceAccAt?: Date | null; reqNo?: string | null;
 };
 
 const STATUS_TAG: Record<string, string> = {
@@ -47,7 +43,7 @@ const STATUS_LABEL: Record<string, string> = {
   dibatalkan: "Dibatalkan",
 };
 
-function RowActions({ mbp, clients, siteNames, pendingRequests, onChanged }: { mbp: MbpRow; clients: ClientOption[]; siteNames: string[]; pendingRequests: PendingRequest[]; onChanged?: () => void }) {
+function RowActions({ mbp, onChanged }: { mbp: MbpRow; onChanged?: () => void }) {
   const router = useRouter();
   const [advPending, startAdv] = useTransition();
   const [rejPending, startRej] = useTransition();
@@ -57,6 +53,8 @@ function RowActions({ mbp, clients, siteNames, pendingRequests, onChanged }: { m
   // Penawaran steps kept short: print it, then mark it berhasil or gagal;
   // a successful one can then (optionally) become an invoice.
   const open = mbp.status === "draft" || mbp.status === "terkirim";
+  // a penawaran is only printed / marked berhasil once Marketing ACC'd the prices
+  const acc = !!mbp.priceAccAt;
   const canConvert = mbp.status === "disetujui_klien" && !mbp.invoiceBjId;
   // Matches updateMbp's own guard server-side — once cancelled or already
   // converted to an invoice, the figures are locked.
@@ -77,25 +75,15 @@ function RowActions({ mbp, clients, siteNames, pendingRequests, onChanged }: { m
 
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap" }}>
-      {canEdit ? (
-        <EditMbpDialog mbp={mbp} clients={clients} siteNames={siteNames} pendingRequests={pendingRequests} onSuccess={onChanged} />
+      {/* no separate Edit — "Cek & ACC harga" is where a created MBP is changed */}
+      {canEdit && <MbpPriceDialog mbp={mbp} onSuccess={onChanged} />}
+      {acc ? (
+        <a className="btn btn-ghost" href={`${BASE_PATH}/print/mbp/${mbp.id}`} target="_blank" rel="noopener noreferrer">Cetak penawaran</a>
       ) : (
-        <button type="button" className="btn btn-ghost" disabled title={mbp.invoiceBjId ? "Sudah dikonversi jadi invoice, tidak bisa diubah lagi." : "MBP yang dibatalkan tidak bisa diubah."}>
-          Edit
-        </button>
+        <button type="button" className="btn btn-ghost" disabled title="Harga belum di-ACC — klik &quot;Cek & ACC harga&quot; dulu.">Cetak penawaran</button>
       )}
-      {canEdit && <MbpPriceDialog mbpId={mbp.id} mbpNo={mbp.mbpNo} items={mbp.items} withPpn={mbp.withPpn} ppnPercent={mbp.ppnPercent} onSuccess={onChanged} />}
-      <a
-        className="btn btn-ghost"
-        href={`${BASE_PATH}/print/mbp/${mbp.id}`}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={(e) => { if (mbp.items.every((i) => !i.price) && !window.confirm("Harga MBP belum di-ACC — penawaran masih Rp0. Klik \"Cek & ACC harga\" dulu. Tetap cetak?")) e.preventDefault(); }}
-      >
-        Cetak penawaran
-      </a>
       {open && (
-        <button type="button" className="btn btn-ghost" disabled={advPending} onClick={() => run(() => markMbpWon(mbp.id), startAdv, `Tandai penawaran "${mbp.mbpNo}" berhasil?`)}>
+        <button type="button" className="btn btn-ghost" disabled={advPending || !acc} title={acc ? undefined : "Harga belum di-ACC."} onClick={() => run(() => markMbpWon(mbp.id), startAdv, `Tandai penawaran "${mbp.mbpNo}" berhasil?`)}>
           Berhasil
         </button>
       )}
@@ -115,8 +103,8 @@ function RowActions({ mbp, clients, siteNames, pendingRequests, onChanged }: { m
   );
 }
 
-export function MbpTable({ mbps, clients, siteNames, pendingRequests, onChanged }: { mbps: MbpRow[]; clients: ClientOption[]; siteNames: string[]; pendingRequests: PendingRequest[]; onChanged?: () => void }) {
-  const rows = mbps.map((m) => ({ m, v: mbpValues(m.items), total: mbpTotal(m.items, m.withPpn, m.ppnPercent) }));
+export function MbpTable({ mbps, onChanged }: { mbps: MbpRow[]; onChanged?: () => void }) {
+  const rows = mbps.map((m) => ({ m, v: mbpValues(m.items), total: penawaranBudgetOf(m).grand }));
   const { sorted, sortKey, sortDir, toggleSort } = useSortableRows(rows, ({ m, v, total }, k) => {
     switch (k) {
       case "no": return m.mbpNo;
@@ -145,7 +133,7 @@ export function MbpTable({ mbps, clients, siteNames, pendingRequests, onChanged 
             {th("Klien", "client")}
             {th("Tanggal", "date")}
             {th("Pekerjaan", "job")}
-            {th("Total (+PPN)", "total")}
+            {th("Total penawaran", "total")}
             {th("Penawaran", "penawaran")}
             {th("Nilai MBP", "nilai")}
             {th("Laba / Rugi", "laba")}
@@ -164,12 +152,17 @@ export function MbpTable({ mbps, clients, siteNames, pendingRequests, onChanged 
               <td style={{ fontWeight: 600 }}>{formatRp(total)}</td>
               <td>{formatRp(v.penawaran)}</td>
               <td>{formatRp(v.nilaiMbp)}</td>
-              <td style={{ color: v.laba < 0 ? "var(--color-danger)" : undefined }}>
-                <div style={{ fontWeight: 600 }}>{formatRp(v.laba)}</div>
-                <div style={{ fontSize: 11, opacity: 0.7 }}>{v.marginPct.toFixed(1)}%</div>
+              <td style={{ fontWeight: 600, color: m.priceAccAt && v.laba < 0 ? "var(--color-danger)" : undefined }}>
+                {/* no laba to speak of until the penawaran prices are ACC'd */}
+                {m.priceAccAt ? formatRp(v.laba) : <span className="text-muted">&mdash;</span>}
               </td>
-              <td><span className={STATUS_TAG[m.status]}>{STATUS_LABEL[m.status]}</span></td>
-              <td><RowActions mbp={m} clients={clients} siteNames={siteNames} pendingRequests={pendingRequests} onChanged={onChanged} /></td>
+              <td>
+                <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
+                  <span className={STATUS_TAG[m.status]}>{STATUS_LABEL[m.status]}</span>
+                  {!m.priceAccAt && m.status !== "dibatalkan" && <span className="tag tag-outline">Belum ACC</span>}
+                </span>
+              </td>
+              <td><RowActions mbp={m} onChanged={onChanged} /></td>
             </tr>
             );
           })}

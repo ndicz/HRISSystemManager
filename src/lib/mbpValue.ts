@@ -57,6 +57,34 @@ export function extraCostLabel(x: MbpExtraCost) {
   return x.kind === "percent" ? `${name} ${x.value}%` : name;
 }
 
+// The whole MBP document's figures, both sides of it: the budgeting plan
+// (harga MBP) and the penawaran (harga penawaran) — the same biaya
+// lain-lain lines, pajak and diskon applied to each. A % line or diskon
+// follows its side's total; a fixed Rp line is the same on both.
+export type MbpDoc = {
+  items: { qty: number; cost: number; price: number; otherCost?: number }[];
+  ongkir?: number; dllPercent?: number; extraCosts?: unknown;
+  withPpn: boolean; ppnPercent: number;
+  discountKind?: string | null; discountValue?: number | null;
+};
+
+const docExtras = (d: MbpDoc) => ({
+  extras: parseExtraCosts(d.extraCosts),
+  tax: d.withPpn ? d.ppnPercent : 0,
+  discount: discountOf(d.discountKind, d.discountValue),
+});
+
+export function mbpBudgetOf(d: MbpDoc) {
+  const x = docExtras(d);
+  return mbpBudget(d.items, d.ongkir ?? 0, d.dllPercent ?? 0, x.extras, x.tax, x.discount);
+}
+
+export function penawaranBudgetOf(d: MbpDoc, prices?: number[]) {
+  const x = docExtras(d);
+  const items = d.items.map((i, k) => ({ qty: i.qty, cost: prices ? (prices[k] ?? 0) : i.price }));
+  return mbpBudget(items, d.ongkir ?? 0, d.dllPercent ?? 0, x.extras, x.tax, x.discount);
+}
+
 export const MBP_STATUS_NOT_COUNTED = ["dibatalkan", "ditolak_klien"];
 
 export function mbpValues(items: MbpValueItem[]) {
