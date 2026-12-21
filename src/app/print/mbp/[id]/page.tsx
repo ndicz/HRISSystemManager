@@ -39,6 +39,7 @@ export default async function MbpPrintPage({ params }: { params: Promise<{ id: s
       signLeftLabel="Disetujui oleh"
       signLeftName={clientName}
       signRightName={mbp.signerName || undefined}
+      approvedNote={mbp.status === "disetujui_klien" ? "Penawaran telah disetujui klien" : undefined}
     >
       <table>
         <thead>

@@ -19,10 +19,14 @@ export default async function RequisitionPrintPage({ params }: { params: Promise
   const rows = first.reqNo
     ? await db.mbpRequest.findMany({
         where: { reqNo: first.reqNo, ...(session?.user?.role === "EMPLOYEE" ? { createdById: session.user.id } : {}) },
-        select: { id: true, itemName: true, unit: true, qty: true, note: true },
+        select: { id: true, itemName: true, unit: true, qty: true, note: true, status: true, decidedAt: true },
         orderBy: { createdAt: "asc" },
       })
-    : [{ id: first.id, itemName: first.itemName, unit: first.unit, qty: first.qty, note: first.note }];
+    : [{ id: first.id, itemName: first.itemName, unit: first.unit, qty: first.qty, note: first.note, status: first.status, decidedAt: first.decidedAt }];
+
+  // Already decided in the system: no wet signature needed on the print.
+  const approved = rows.length > 0 && rows.every((r) => r.status !== "menunggu") && rows.some((r) => r.status === "disetujui");
+  const decidedAt = rows.map((r) => r.decidedAt).filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0];
 
   const cell = { fontFamily: "system-ui, sans-serif" } as const;
 
@@ -57,6 +61,7 @@ export default async function RequisitionPrintPage({ params }: { params: Promise
       signLeftLabel="Requested by"
       signLeftName={first.requesterName}
       signRightLabel="Approved by"
+      approvedNote={approved ? `Disetujui di sistem${decidedAt ? ` pada ${decidedAt.toLocaleDateString("id-ID")}` : ""}` : undefined}
     >
       <table>
         <thead>

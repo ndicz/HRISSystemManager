@@ -34,6 +34,7 @@ export function PrintDocumentInner({
   signLeftLabel,
   signLeftName,
   signMidLabel,
+  approvedNote,
   signRightLabel = "Hormat kami",
   signRightName,
   pageBreak = false,
@@ -44,6 +45,9 @@ export function PrintDocumentInner({
   signLeftLabel: string;
   signLeftName: string;
   signMidLabel?: string;
+  // Set once the document is already approved in the system: the signature
+  // boxes are replaced by this note, since no wet signature is needed.
+  approvedNote?: string;
   signRightLabel?: string;
   signRightName?: string;
   pageBreak?: boolean;
@@ -59,6 +63,11 @@ export function PrintDocumentInner({
       <div className="doc-title">{docTitle}</div>
       <div className="doc-meta">{meta}</div>
       {children}
+      {approvedNote ? (
+        <div style={{ marginTop: 28, padding: "10px 14px", border: "1.5px solid #2e7d32", color: "#2e7d32", borderRadius: 6, fontWeight: 600, display: "inline-block" }}>
+          &#10003; {approvedNote}
+        </div>
+      ) : (
       <div className="sign-block">
         <div className="sign-box">
           {signLeftLabel}
@@ -78,6 +87,7 @@ export function PrintDocumentInner({
           </div>
         </div>
       </div>
+      )}
       <div className="footer-note">Dokumen ini dibuat otomatis oleh sistem HR &amp; Payroll PT Wana Samudra Persada.</div>
     </div>
   );
@@ -93,6 +103,7 @@ export function PrintDocument({
   signLeftLabel: string;
   signLeftName: string;
   signMidLabel?: string;
+  approvedNote?: string;
   signRightLabel?: string;
   signRightName?: string;
   children: ReactNode;
