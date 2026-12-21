@@ -175,7 +175,7 @@ function GroupedRequestList({
                 {office && <td>{first.requesterName}</td>}
                 <td>
                   {/* one status only: once pulled into an MBP that says it all */}
-                  {office && inMbp
+                  {inMbp
                     ? <span className={status === "menunggu" ? "tag tag-outline" : "tag tag-accent"}>{status === "menunggu" ? "Di draft MBP" : "Sudah di MBP"}</span>
                     : <span className={STATUS_TAG[status]}>{STATUS_LABEL[status]}</span>}
                 </td>
