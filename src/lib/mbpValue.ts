@@ -11,6 +11,10 @@ export type MbpValueItem = { qty: number; cost: number; price: number };
 // Total. `ongkir` and `dllPercent` are the older fixed fields, still
 // counted for documents saved before the lines existed.
 export type MbpExtraCost = { label: string; kind: "percent" | "amount"; value: number };
+// Diskon comes last, under PAJAK: a % of the total after tax, or a fixed amount.
+export type MbpDiscount = { kind: "percent" | "amount"; value: number };
+export const discountOf = (kind: string | null | undefined, value: number | null | undefined): MbpDiscount =>
+  ({ kind: kind === "amount" ? "amount" : "percent", value: Math.max(0, value ?? 0) });
 
 export function parseExtraCosts(v: unknown): MbpExtraCost[] {
   if (!Array.isArray(v)) return [];
@@ -31,6 +35,7 @@ export function mbpBudget(
   dllPercent: number,
   extras: MbpExtraCost[] = [],
   taxPercent = 0,
+  discount: MbpDiscount = { kind: "percent", value: 0 },
 ) {
   const total = items.reduce((s, i) => s + i.qty * i.cost + (i.otherCost ?? 0), 0);
   const lines = [
@@ -40,7 +45,10 @@ export function mbpBudget(
   ].map((x) => ({ ...x, amount: x.kind === "amount" ? Math.round(x.value) : Math.round((total * x.value) / 100) }));
   const beforeTax = total + lines.reduce((s, x) => s + x.amount, 0);
   const tax = Math.round((beforeTax * taxPercent) / 100);
-  return { total, lines, tax, grand: beforeTax + tax };
+  const afterTax = beforeTax + tax;
+  const dv = Math.max(0, discount.value || 0);
+  const disc = Math.min(afterTax, Math.round(discount.kind === "amount" ? dv : (afterTax * dv) / 100));
+  return { total, lines, tax, discount: disc, grand: afterTax - disc };
 }
 
 // "DLL 10%" / "Ongkir" — the label a line is shown and printed with

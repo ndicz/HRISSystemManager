@@ -97,6 +97,8 @@ export default async function MbpPage() {
     ongkir: m.ongkir,
     dllPercent: m.dllPercent,
     extraCosts: m.extraCosts,
+    discountKind: m.discountKind,
+    discountValue: m.discountValue,
     reqNo: m.reqNo,
     status: m.status,
     invoiceBjId: m.invoiceBjId,

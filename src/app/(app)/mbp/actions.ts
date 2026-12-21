@@ -176,6 +176,8 @@ export async function createMbp(formData: FormData) {
   const ongkir = Math.max(0, parseInt(String(formData.get("ongkir") ?? "0"), 10) || 0);
   const dllPercent = Math.max(0, parseInt(String(formData.get("dllPercent") ?? "0"), 10) || 0);
   const extraCosts = parseExtraCostLines(formData);
+  const discountKind = formData.get("discountKind") === "amount" ? "amount" : "percent";
+  const discountValue = Math.max(0, parseFloat(String(formData.get("discountValue") ?? "0")) || 0);
 
   const mbp = await retryOnDuplicateNumber(async () => db.mbp.create({
     data: {
@@ -189,6 +191,8 @@ export async function createMbp(formData: FormData) {
       ongkir,
       dllPercent,
       extraCosts,
+      discountKind,
+      discountValue,
       reqNo: await reqNoOf(items),
       items: { create: items.map(({ desc, spec, unit, note, qty, cost, otherCost, price }) => ({ desc, spec, unit, note, qty, cost, otherCost, price })) },
     },
@@ -236,6 +240,8 @@ export async function updateMbp(id: string, formData: FormData) {
   const ongkir = Math.max(0, parseInt(String(formData.get("ongkir") ?? "0"), 10) || 0);
   const dllPercent = Math.max(0, parseInt(String(formData.get("dllPercent") ?? "0"), 10) || 0);
   const extraCosts = parseExtraCostLines(formData);
+  const discountKind = formData.get("discountKind") === "amount" ? "amount" : "percent";
+  const discountValue = Math.max(0, parseFloat(String(formData.get("discountValue") ?? "0")) || 0);
 
   // Same consumption rule as createMbp — a request pulled in during an
   // edit is locked to this MBP too (and ACC'd in the same step), so it
@@ -260,6 +266,8 @@ export async function updateMbp(id: string, formData: FormData) {
       ongkir,
       dllPercent,
       extraCosts,
+      discountKind,
+      discountValue,
       ...(await reqNoPatch(items)),
       items: { deleteMany: {}, create: items.map(({ desc, spec, unit, note, qty, cost, otherCost, price }) => ({ desc, spec, unit, note, qty, cost, otherCost, price })) },
     },
@@ -490,6 +498,8 @@ export async function fetchMbps() {
     ongkir: m.ongkir,
     dllPercent: m.dllPercent,
     extraCosts: m.extraCosts,
+    discountKind: m.discountKind,
+    discountValue: m.discountValue,
     reqNo: m.reqNo,
     status: m.status,
     invoiceBjId: m.invoiceBjId,

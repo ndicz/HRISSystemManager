@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requirePageAccess } from "@/lib/authz";
 import { formatRp } from "@/lib/payroll";
-import { mbpBudget, parseExtraCosts, extraCostLabel } from "@/lib/mbpValue";
+import { mbpBudget, parseExtraCosts, extraCostLabel, discountOf } from "@/lib/mbpValue";
 import { PrintDocument } from "@/components/print/PrintDocument";
 
 // Material / Spare Part Budgeting Plan (FFM-32-22) — the internal budget
@@ -15,7 +15,7 @@ export default async function MbpBudgetPrintPage({ params }: { params: Promise<{
   if (!mbp) notFound();
 
   const clientName = mbp.client?.name ?? mbp.clientNameManual ?? "-";
-  const b = mbpBudget(mbp.items, mbp.ongkir, mbp.dllPercent, parseExtraCosts(mbp.extraCosts), mbp.withPpn ? mbp.ppnPercent : 0);
+  const b = mbpBudget(mbp.items, mbp.ongkir, mbp.dllPercent, parseExtraCosts(mbp.extraCosts), mbp.withPpn ? mbp.ppnPercent : 0, discountOf(mbp.discountKind, mbp.discountValue));
   const num = { textAlign: "right" } as const;
   const hasOther = mbp.items.some((i) => i.otherCost > 0);
 
@@ -93,6 +93,12 @@ export default async function MbpBudgetPrintPage({ params }: { params: Promise<{
             <tr>
               <td colSpan={hasOther ? 7 : 6} style={num}>PAJAK {mbp.ppnPercent}%</td>
               <td style={num}>{formatRp(b.tax)}</td><td />
+            </tr>
+          )}
+          {b.discount > 0 && (
+            <tr>
+              <td colSpan={hasOther ? 7 : 6} style={num}>DISKON{mbp.discountKind === "amount" ? "" : ` ${mbp.discountValue}%`}</td>
+              <td style={num}>-{formatRp(b.discount)}</td><td />
             </tr>
           )}
           <tr>

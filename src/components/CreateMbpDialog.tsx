@@ -4,6 +4,7 @@ import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createMbp } from "@/app/(app)/mbp/actions";
 import { MbpCostSection, type MbpExtraRow } from "@/components/MbpCostSection";
+import type { MbpDiscount } from "@/lib/mbpValue";
 import { MbpItemRows, type MbpItemRow } from "@/components/MbpItemRows";
 import { ClientCombobox, type ClientOption } from "@/components/ClientCombobox";
 import { formatActionError } from "@/lib/errors";
@@ -52,6 +53,7 @@ export function CreateMbpDialog({
   // tax is a choice, not automatic
   const [withPpn, setWithPpn] = useState(false);
   const [ppnPercent, setPpnPercent] = useState(11);
+  const [discount, setDiscount] = useState<MbpDiscount>({ kind: "percent", value: 0 });
 
   function updateRow(rowId: number, patch: Partial<ItemRow>) {
     setRows((prev) => prev.map((r) => (r.rowId === rowId ? { ...r, ...patch } : r)));
@@ -81,7 +83,7 @@ export function CreateMbpDialog({
   function resetForm() {
     setRows([emptyRow()]);
     setClientId("");
-    setWithPpn(false); setPpnPercent(11); setExtras([]);
+    setWithPpn(false); setPpnPercent(11); setExtras([]); setDiscount({ kind: "percent", value: 0 });
   }
 
   async function handleSubmit(formData: FormData) {
@@ -164,6 +166,7 @@ export function CreateMbpDialog({
                 extras={extras} setExtras={setExtras}
                 withPpn={withPpn} setWithPpn={setWithPpn}
                 ppnPercent={ppnPercent} setPpnPercent={setPpnPercent}
+                discount={discount} setDiscount={setDiscount}
               />
 
               <div className="field">
