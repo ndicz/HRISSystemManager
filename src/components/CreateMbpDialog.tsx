@@ -3,8 +3,7 @@
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createMbp } from "@/app/(app)/mbp/actions";
-import { type MbpExtraCost } from "@/lib/mbpValue";
-import { MbpCostSection } from "@/components/MbpCostSection";
+import { MbpCostSection, type MbpExtraRow } from "@/components/MbpCostSection";
 import { MbpItemRows, type MbpItemRow } from "@/components/MbpItemRows";
 import { ClientCombobox, type ClientOption } from "@/components/ClientCombobox";
 import { formatActionError } from "@/lib/errors";
@@ -49,8 +48,7 @@ export function CreateMbpDialog({
   const fromRequest = !!initialRequestIds || rows.some((r) => r.sourceRequestId);
   const checkedRequestIds = new Set(rows.map((r) => r.sourceRequestId).filter(Boolean));
 
-  const [ongkir, setOngkir] = useState(0);
-  const [extras, setExtras] = useState<(MbpExtraCost & { key: number })[]>([]);
+  const [extras, setExtras] = useState<MbpExtraRow[]>([]);
   // tax is a choice, not automatic
   const [withPpn, setWithPpn] = useState(false);
   const [ppnPercent, setPpnPercent] = useState(11);
@@ -163,7 +161,6 @@ export function CreateMbpDialog({
 
               <MbpCostSection
                 rows={rows}
-                ongkir={ongkir} setOngkir={setOngkir}
                 extras={extras} setExtras={setExtras}
                 withPpn={withPpn} setWithPpn={setWithPpn}
                 ppnPercent={ppnPercent} setPpnPercent={setPpnPercent}

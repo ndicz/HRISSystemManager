@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requirePageAccess } from "@/lib/authz";
 import { formatRp } from "@/lib/payroll";
-import { mbpBudget, parseExtraCosts } from "@/lib/mbpValue";
+import { mbpBudget, parseExtraCosts, extraCostLabel } from "@/lib/mbpValue";
 import { PrintDocument } from "@/components/print/PrintDocument";
 
 // Material / Spare Part Budgeting Plan (FFM-32-22) — the internal budget
@@ -83,13 +83,9 @@ export default async function MbpBudgetPrintPage({ params }: { params: Promise<{
             <td colSpan={hasOther ? 7 : 6} style={{ ...num, fontWeight: 600 }}>Total</td>
             <td style={{ ...num, fontWeight: 600 }}>{formatRp(b.total)}</td><td />
           </tr>
-          <tr>
-            <td colSpan={hasOther ? 7 : 6} style={num}>ONGKIR</td>
-            <td style={num}>{formatRp(mbp.ongkir)}</td><td />
-          </tr>
           {b.lines.map((x, j) => (
             <tr key={j}>
-              <td colSpan={hasOther ? 7 : 6} style={num}>{x.label.toUpperCase()} {x.percent}%</td>
+              <td colSpan={hasOther ? 7 : 6} style={num}>{extraCostLabel(x).toUpperCase()}</td>
               <td style={num}>{formatRp(x.amount)}</td><td />
             </tr>
           ))}

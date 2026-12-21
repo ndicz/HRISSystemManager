@@ -5,17 +5,24 @@
 export type MbpValueItem = { qty: number; cost: number; price: number };
 
 // The budgeting-plan sheet: Total (items at their price, plus any old
-// per-item biaya lain), then ONGKIR, the biaya lain-lain lines — each a
-// percentage of the total, like "DLL 10%" — then PAJAK % on all of that,
-// and the Grand Total. dllPercent is the older single DLL field, still
+// per-item biaya lain), then the biaya lain-lain lines the user writes —
+// each either a percentage of the item total ("DLL 10%") or a fixed
+// amount ("Ongkir Rp150.000") — then PAJAK % on all of that, and the Grand
+// Total. `ongkir` and `dllPercent` are the older fixed fields, still
 // counted for documents saved before the lines existed.
-export type MbpExtraCost = { label: string; percent: number };
+export type MbpExtraCost = { label: string; kind: "percent" | "amount"; value: number };
 
 export function parseExtraCosts(v: unknown): MbpExtraCost[] {
   if (!Array.isArray(v)) return [];
   return v
-    .map((x) => ({ label: String((x as MbpExtraCost)?.label ?? "").trim(), percent: Math.max(0, Number((x as MbpExtraCost)?.percent) || 0) }))
-    .filter((x) => x.percent > 0);
+    .map((x): MbpExtraCost => {
+      const o = (x ?? {}) as { label?: unknown; kind?: unknown; value?: unknown; percent?: unknown };
+      const kind = o.kind === "amount" ? "amount" : "percent";
+      // lines saved before `kind` existed were {label, percent}
+      const value = Math.max(0, Number(o.value ?? o.percent) || 0);
+      return { label: String(o.label ?? "").trim(), kind, value };
+    })
+    .filter((x) => x.value > 0);
 }
 
 export function mbpBudget(
@@ -27,12 +34,19 @@ export function mbpBudget(
 ) {
   const total = items.reduce((s, i) => s + i.qty * i.cost + (i.otherCost ?? 0), 0);
   const lines = [
-    ...(dllPercent > 0 ? [{ label: "DLL", percent: dllPercent }] : []),
-    ...extras.filter((x) => x.percent > 0),
-  ].map((x) => ({ ...x, amount: Math.round((total * x.percent) / 100) }));
-  const beforeTax = total + ongkir + lines.reduce((s, x) => s + x.amount, 0);
+    ...(ongkir > 0 ? [{ label: "Ongkir", kind: "amount" as const, value: ongkir }] : []),
+    ...(dllPercent > 0 ? [{ label: "DLL", kind: "percent" as const, value: dllPercent }] : []),
+    ...extras.filter((x) => x.value > 0),
+  ].map((x) => ({ ...x, amount: x.kind === "amount" ? Math.round(x.value) : Math.round((total * x.value) / 100) }));
+  const beforeTax = total + lines.reduce((s, x) => s + x.amount, 0);
   const tax = Math.round((beforeTax * taxPercent) / 100);
   return { total, lines, tax, grand: beforeTax + tax };
+}
+
+// "DLL 10%" / "Ongkir" — the label a line is shown and printed with
+export function extraCostLabel(x: MbpExtraCost) {
+  const name = x.label || "Biaya lain";
+  return x.kind === "percent" ? `${name} ${x.value}%` : name;
 }
 
 export const MBP_STATUS_NOT_COUNTED = ["dibatalkan", "ditolak_klien"];

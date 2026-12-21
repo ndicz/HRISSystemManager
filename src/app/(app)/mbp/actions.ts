@@ -145,14 +145,16 @@ async function reqNoPatch(items: MbpItemInput[]): Promise<{ reqNo?: string }> {
   return no ? { reqNo: no } : {};
 }
 
-// Biaya lain-lain lines under the items: "extraLabel{j}" + "extraPercent{j}",
-// each a percentage of the item total. Lines at 0% are dropped.
+// Biaya lain-lain lines under the items: "extraLabel{j}", "extraKind{j}"
+// (percent of the item total, or a fixed amount) and "extraValue{j}".
+// Lines left at 0 are dropped.
 function parseExtraCostLines(formData: FormData) {
-  const out: { label: string; percent: number }[] = [];
-  for (let j = 1; formData.has(`extraPercent${j}`); j++) {
-    const percent = Math.max(0, parseFloat(String(formData.get(`extraPercent${j}`) ?? "0")) || 0);
+  const out: { label: string; kind: "percent" | "amount"; value: number }[] = [];
+  for (let j = 1; formData.has(`extraValue${j}`); j++) {
+    const kind = formData.get(`extraKind${j}`) === "amount" ? "amount" : "percent";
+    const value = Math.max(0, parseFloat(String(formData.get(`extraValue${j}`) ?? "0")) || 0);
     const label = String(formData.get(`extraLabel${j}`) ?? "").trim() || "Biaya lain";
-    if (percent > 0) out.push({ label, percent });
+    if (value > 0) out.push({ label, kind, value });
   }
   return out;
 }
