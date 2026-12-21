@@ -76,7 +76,7 @@ function RowActions({ mbp, onChanged }: { mbp: MbpRow; onChanged?: () => void })
 
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap" }}>
-      <Link className="btn btn-ghost" href={`/mbp/${mbp.id}`}>Detail</Link>
+      <Link className="btn btn-ghost" href={`/mbp/${mbp.id}?from=penawaran`}>Detail</Link>
       {/* no separate Edit — "Cek & ACC harga" is where a created MBP is changed */}
       {canEdit && <MbpPriceDialog mbp={mbp} onSuccess={onChanged} />}
       {acc ? (
@@ -147,7 +147,7 @@ export function MbpTable({ mbps, onChanged }: { mbps: MbpRow[]; onChanged?: () =
           {sorted.map(({ m, v, total }) => {
             return (
             <tr key={m.id}>
-              <td><Link href={`/mbp/${m.id}`} style={{ fontWeight: 600 }}>{m.mbpNo}</Link></td>
+              <td><Link href={`/mbp/${m.id}?from=penawaran`} style={{ fontWeight: 600 }}>{m.mbpNo}</Link></td>
               <td>{m.clientName}</td>
               <td className="text-muted">{m.date.toLocaleDateString("id-ID")}</td>
               <td className="text-muted">{m.jobTitle || "-"}</td>

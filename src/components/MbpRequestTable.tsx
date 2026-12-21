@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { rejectMbpRequests, deleteMbpRequestDraft } from "@/app/(app)/mbp/actions";
@@ -188,6 +189,9 @@ function GroupedRequestList({
                       </>
                     ) : (
                       <a href={`${BASE_PATH}/print/requisition/${first.id}`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">Cetak form</a>
+                    )}
+                    {office && inMbp && (
+                      <Link className="btn btn-ghost" href={`/mbp/${rows.find((r) => r.mbpId)?.mbpId}?from=mbp`}>Detail MBP</Link>
                     )}
                     {office && waiting.length > 0 && renderActions?.(waiting)}
                     {office && waiting.length > 0 && <RejectButton ids={waiting.map((r) => r.id)} onChanged={onChanged} />}

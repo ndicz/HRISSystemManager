@@ -15,10 +15,12 @@ const fmtDate = (d: Date | null | undefined) => (d ? d.toLocaleDateString("id-ID
 
 // Read-only detail of one MBP / penawaran — reachable at any stage, also
 // after the prices are ACC'd, so the figures can always be looked at.
-export default async function MbpDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function MbpDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string }> }) {
   const session = await requirePageAccess("/mbp");
   if (session.user.role === "EMPLOYEE") redirect("/akses-ditolak");
   const { id } = await params;
+  // opened from the Penawaran tab or from the MBP tab — back goes there
+  const fromPenawaran = (await searchParams).from === "penawaran";
   const mbp = await db.mbp.findUnique({
     where: { id },
     include: { client: true, items: { orderBy: { id: "asc" } }, requests: { select: { reqNo: true } } },
@@ -49,8 +51,10 @@ export default async function MbpDetailPage({ params }: { params: Promise<{ id: 
     <div>
       <div className="page-header" style={{ marginBottom: "var(--space-6)", display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "var(--space-4)", flexWrap: "wrap" }}>
         <div>
-          <Link href="/mbp" className="text-muted" style={{ fontSize: 13 }}>&larr; Kembali ke MBP</Link>
-          <h1 style={{ margin: "var(--space-1) 0 0" }}>Detail penawaran {mbp.isDraft ? "(draft)" : mbp.mbpNo}</h1>
+          <Link href={fromPenawaran ? "/mbp?tab=penawaran" : "/mbp"} className="btn btn-secondary" style={{ marginBottom: "var(--space-3)", fontSize: 17, fontWeight: 600, padding: "12px 24px", minHeight: 48 }}>
+            &larr; Kembali ke {fromPenawaran ? "Penawaran" : "MBP"}
+          </Link>
+          <h1 style={{ margin: 0 }}>Detail {fromPenawaran ? "penawaran" : "MBP"} {mbp.isDraft ? "(draft)" : mbp.mbpNo}</h1>
         </div>
         <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
           {editable && (

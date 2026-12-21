@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { formatRp } from "@/lib/payroll";
 import { BASE_PATH } from "@/lib/basePath";
 import { MBP_STATUS_NOT_COUNTED, mbpDocValues, penawaranBudgetOf } from "@/lib/mbpValue";
@@ -37,7 +39,9 @@ export function MbpPageTabs({
   requests: RequestRow[]; mbps: MbpRow[]; items: ItemOption[];
   employees: EmployeeOption[]; siteNames: string[]; clients: ClientOption[];
 }) {
-  const [tab, setTab] = useState<Tab>("permintaan");
+  // ?tab=penawaran opens straight on that tab (the detail page's back button)
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState<Tab>(searchParams.get("tab") === "penawaran" ? "mbp" : "permintaan");
   // Held in local state and refetched directly after each mutation — more
   // reliable than depending on the page-level refresh a Server Action
   // normally triggers, which doesn't reach this already-mounted tree (same
@@ -112,6 +116,7 @@ export function MbpPageTabs({
                     <td>{m.items.length} barang</td>
                     <td>
                       <span style={{ display: "inline-flex", gap: "var(--space-2)" }}>
+                        <Link className="btn btn-ghost" href={`/mbp/${m.id}?from=mbp`}>Detail</Link>
                         <CreateMbpDialog clients={clients} siteNames={siteNames} pendingRequests={availableForMbp} onSuccess={refreshAll} draft={m} triggerLabel="Lanjutkan" />
                         <DeleteMbpDraftButton id={m.id} onDone={refreshAll} />
                       </span>
