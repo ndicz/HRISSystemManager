@@ -62,6 +62,7 @@ export default async function MbpBudgetPrintPage({ params }: { params: Promise<{
             <th>Harga Satuan</th>
             {hasOther && <th>Biaya Lain-lain</th>}
             <th>Jumlah</th>
+            <th style={{ textAlign: "left" }}>Remarks</th>
           </tr>
         </thead>
         <tbody>
@@ -75,23 +76,24 @@ export default async function MbpBudgetPrintPage({ params }: { params: Promise<{
               <td style={num}>{formatRp(it.cost)}</td>
               {hasOther && <td style={num}>{it.otherCost > 0 ? formatRp(it.otherCost) : "-"}</td>}
               <td style={num}>{formatRp(it.qty * it.cost + it.otherCost)}</td>
+              <td>{it.note ?? ""}</td>
             </tr>
           ))}
           <tr>
             <td colSpan={hasOther ? 7 : 6} style={{ ...num, fontWeight: 600 }}>Total</td>
-            <td style={{ ...num, fontWeight: 600 }}>{formatRp(b.total)}</td>
+            <td style={{ ...num, fontWeight: 600 }}>{formatRp(b.total)}</td><td />
           </tr>
           <tr>
             <td colSpan={hasOther ? 7 : 6} style={num}>ONGKIR</td>
-            <td style={num}>{formatRp(mbp.ongkir)}</td>
+            <td style={num}>{formatRp(mbp.ongkir)}</td><td />
           </tr>
           <tr>
             <td colSpan={hasOther ? 7 : 6} style={num}>DLL {mbp.dllPercent}%</td>
-            <td style={num}>{formatRp(b.dll)}</td>
+            <td style={num}>{formatRp(b.dll)}</td><td />
           </tr>
           <tr>
             <td colSpan={hasOther ? 7 : 6} style={{ ...num, fontWeight: 700 }}>Grand Total</td>
-            <td style={{ ...num, fontWeight: 700 }}>{formatRp(b.grand)}</td>
+            <td style={{ ...num, fontWeight: 700 }}>{formatRp(b.grand)}</td><td />
           </tr>
         </tbody>
       </table>

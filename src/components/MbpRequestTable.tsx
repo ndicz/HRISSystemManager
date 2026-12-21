@@ -108,7 +108,7 @@ function GroupedRequestList({
             <th>Barang</th>
             {office && <th>Peminta</th>}
             <th>Status</th>
-            <th>Keterangan</th>
+            <th>Catatan keputusan</th>
             <th></th>
           </tr>
         </thead>

@@ -4,7 +4,6 @@ import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createMbp } from "@/app/(app)/mbp/actions";
 import { formatRp } from "@/lib/payroll";
-import { mbpPpnValue } from "@/lib/finance";
 import { mbpBudget } from "@/lib/mbpValue";
 import { RupiahInput } from "@/components/RupiahInput";
 import { MbpItemRows, type MbpItemRow } from "@/components/MbpItemRows";
@@ -12,19 +11,14 @@ import { ClientCombobox, type ClientOption } from "@/components/ClientCombobox";
 import { formatActionError } from "@/lib/errors";
 import { submitForm } from "@/lib/submitForm";
 
-type PendingRequest = { id: string; itemName: string; unit: string; qty: number; cost: number; requesterName: string; reqNo?: string | null; projectTitle?: string | null };
+type PendingRequest = { id: string; itemName: string; unit: string; qty: number; cost: number; requesterName: string; reqNo?: string | null; projectTitle?: string | null; note?: string | null };
 
-// priceRev only increments when price is set programmatically (typing a
-// markup %) — bumping it forces the RupiahInput below to remount and pick
-// up the new defaultValue. Normal typing directly into the price field
-// never touches priceRev, so it never remounts (which would otherwise
-// reset the cursor to the end on every keystroke).
 type ItemRow = MbpItemRow;
 
 let nextRowId = 1;
 
 function emptyRow(): ItemRow {
-  return { rowId: nextRowId++, desc: "", spec: "", unit: "", otherCost: 0, qty: 1, cost: 0, price: 0, priceRev: 0, sourceRequestId: null };
+  return { rowId: nextRowId++, desc: "", spec: "", unit: "", note: "", otherCost: 0, qty: 1, cost: 0, price: 0, priceRev: 0, sourceRequestId: null };
 }
 
 
@@ -79,7 +73,7 @@ export function CreateMbpDialog({
       setRows((prev) => [
         // an untouched blank row makes way for the pulled-in items
         ...prev.filter((r) => r.desc.trim() || r.sourceRequestId || r.cost > 0),
-        { rowId: nextRowId++, desc: req.itemName, spec: "", unit: req.unit, otherCost: 0, qty: req.qty, cost: req.cost, price: req.cost, priceRev: 0, sourceRequestId: req.id },
+        { rowId: nextRowId++, desc: req.itemName, spec: "", unit: req.unit, note: req.note ?? "", otherCost: 0, qty: req.qty, cost: req.cost, price: 0, priceRev: 0, sourceRequestId: req.id },
       ]);
     } else {
       setRows((prev) => prev.filter((r) => r.sourceRequestId !== req.id));
@@ -109,9 +103,6 @@ export function CreateMbpDialog({
     }
   }
 
-  const subtotal = rows.reduce((s, r) => s + r.qty * r.price, 0);
-  const ppnValue = mbpPpnValue(rows, withPpn, ppnPercent);
-  const total = subtotal + ppnValue;
   const budget = mbpBudget(rows, ongkir, dllPercent);
 
   return (
@@ -122,7 +113,7 @@ export function CreateMbpDialog({
         onClick={() => {
           if (initialRequestIds) {
             const picked = pendingRequests.filter((r) => initialRequestIds.includes(r.id));
-            setRows(picked.map((req) => ({ rowId: nextRowId++, desc: req.itemName, spec: "", unit: req.unit, otherCost: 0, qty: req.qty, cost: req.cost, price: req.cost, priceRev: 0, sourceRequestId: req.id })));
+            setRows(picked.map((req) => ({ rowId: nextRowId++, desc: req.itemName, spec: "", unit: req.unit, note: req.note ?? "", otherCost: 0, qty: req.qty, cost: req.cost, price: 0, priceRev: 0, sourceRequestId: req.id })));
             setPresetTitle(picked[0]?.projectTitle ?? "");
             setFormKey((k) => k + 1);
           }
@@ -171,24 +162,9 @@ export function CreateMbpDialog({
 
               <MbpItemRows rows={rows} updateRow={updateRow} removeRow={removeRow} addRow={addRow} locked={fromRequest} />
 
-              <label className="field" style={{ display: "flex", alignItems: "center", gap: 8, flexDirection: "row", marginBottom: 0 }}>
-                <input type="checkbox" name="withPpn" checked={withPpn} onChange={(e) => setWithPpn(e.target.checked)} style={{ width: "auto" }} />
-                <span>Kena pajak (PPN {ppnPercent}%)</span>
-              </label>
-              {withPpn && (
-                <div className="field" style={{ marginBottom: 0, maxWidth: 140 }}>
-                  <label htmlFor="mbp-ppnPercent" style={{ fontSize: 12 }}>Ubah persen pajak</label>
-                  <input
-                    className="input"
-                    id="mbp-ppnPercent"
-                    name="ppnPercent"
-                    type="number"
-                    min={0}
-                    value={ppnPercent}
-                    onChange={(e) => setPpnPercent(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                  />
-                </div>
-              )}
+              {/* PPN is decided at the Penawaran stage — kept as-is here */}
+              {withPpn && <input type="hidden" name="withPpn" value="on" />}
+              <input type="hidden" name="ppnPercent" value={ppnPercent} />
 
               <div className="field" style={{ marginBottom: 0 }}>
                 <label>Biaya anggaran (lembar budgeting plan)</label>
@@ -205,11 +181,6 @@ export function CreateMbpDialog({
                 </p>
               </div>
 
-              <div style={{ fontSize: 13, display: "grid", gap: 4, padding: "var(--space-3)", background: "color-mix(in srgb, var(--color-text) 4%, transparent)", borderRadius: "var(--radius-md)" }}>
-                <div style={{ display: "flex", justifyContent: "space-between" }}><span className="text-muted">Subtotal</span><span>{formatRp(subtotal)}</span></div>
-                {withPpn && <div style={{ display: "flex", justifyContent: "space-between" }}><span className="text-muted">PPN {ppnPercent}%</span><span>{formatRp(ppnValue)}</span></div>}
-                <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600 }}><span>Total</span><span>{formatRp(total)}</span></div>
-              </div>
 
               <div className="field">
                 <label htmlFor="mbp-signerName">Nama penandatangan (opsional)</label>

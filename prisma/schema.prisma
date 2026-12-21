@@ -659,6 +659,7 @@ model MbpItem {
   spec      String? // spesifikasi barang
   unit      String? // satuan
   otherCost Int     @default(0) // biaya lain-lain per baris
+  note      String? // keterangan/remarks, dibawa dari request
   cost      Int // internal, tidak pernah dicetak di dokumen ke klien
   price     Int // harga jual bermarkup — yang dicetak, dan yang jadi InvoiceBjItem.price saat konversi
 }

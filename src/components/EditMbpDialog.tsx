@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { updateMbp } from "@/app/(app)/mbp/actions";
 import { findOrCreateClientByName } from "@/app/(app)/klien/actions";
 import { formatRp } from "@/lib/payroll";
-import { mbpPpnValue } from "@/lib/finance";
 import { mbpBudget } from "@/lib/mbpValue";
 import { RupiahInput } from "@/components/RupiahInput";
 import { MbpItemRows, type MbpItemRow } from "@/components/MbpItemRows";
@@ -13,17 +12,14 @@ import { ClientCombobox, type ClientOption } from "@/components/ClientCombobox";
 import { formatActionError } from "@/lib/errors";
 import { submitForm } from "@/lib/submitForm";
 
-type PendingRequest = { id: string; itemName: string; unit: string; qty: number; cost: number; requesterName: string; reqNo?: string | null; projectTitle?: string | null };
+type PendingRequest = { id: string; itemName: string; unit: string; qty: number; cost: number; requesterName: string; reqNo?: string | null; projectTitle?: string | null; note?: string | null };
 
-// priceRev only increments when price is set programmatically (typing a
-// markup %) — bumping it forces the RupiahInput below to remount and pick
-// up the new defaultValue. See CreateMbpDialog for the same pattern.
 type ItemRow = MbpItemRow;
 
 let nextRowId = 1;
 
 function emptyRow(): ItemRow {
-  return { rowId: nextRowId++, desc: "", spec: "", unit: "", otherCost: 0, qty: 1, cost: 0, price: 0, priceRev: 0, sourceRequestId: null };
+  return { rowId: nextRowId++, desc: "", spec: "", unit: "", note: "", otherCost: 0, qty: 1, cost: 0, price: 0, priceRev: 0, sourceRequestId: null };
 }
 
 
@@ -36,7 +32,7 @@ export type EditableMbp = {
   signerName: string | null;
   withPpn: boolean;
   ppnPercent: number;
-  items: { desc: string; spec?: string | null; unit?: string | null; otherCost?: number; qty: number; cost: number; price: number }[];
+  items: { desc: string; spec?: string | null; unit?: string | null; note?: string | null; otherCost?: number; qty: number; cost: number; price: number }[];
   ongkir?: number;
   dllPercent?: number;
   reqNo?: string | null;
@@ -66,7 +62,7 @@ export function EditMbpDialog({ mbp, clients, siteNames, pendingRequests, onSucc
 
   const [rows, setRows] = useState<ItemRow[]>(
     mbp.items.length > 0
-      ? mbp.items.map((it) => ({ rowId: nextRowId++, desc: it.desc, spec: it.spec ?? "", unit: it.unit ?? "", otherCost: it.otherCost ?? 0, qty: it.qty, cost: it.cost, price: it.price, priceRev: 0, sourceRequestId: null }))
+      ? mbp.items.map((it) => ({ rowId: nextRowId++, desc: it.desc, spec: it.spec ?? "", unit: it.unit ?? "", note: it.note ?? "", otherCost: it.otherCost ?? 0, qty: it.qty, cost: it.cost, price: it.price, priceRev: 0, sourceRequestId: null }))
       : [emptyRow()],
   );
   const requestGroups = (() => {
@@ -79,8 +75,8 @@ export function EditMbpDialog({ mbp, clients, siteNames, pendingRequests, onSucc
 
   const [ongkir, setOngkir] = useState(mbp.ongkir ?? 0);
   const [dllPercent, setDllPercent] = useState(mbp.dllPercent ?? 10);
-  const [withPpn, setWithPpn] = useState(mbp.withPpn);
-  const [ppnPercent, setPpnPercent] = useState(mbp.ppnPercent);
+  const [withPpn] = useState(mbp.withPpn);
+  const [ppnPercent] = useState(mbp.ppnPercent);
 
   function updateRow(rowId: number, patch: Partial<ItemRow>) {
     setRows((prev) => prev.map((r) => (r.rowId === rowId ? { ...r, ...patch } : r)));
@@ -96,7 +92,7 @@ export function EditMbpDialog({ mbp, clients, siteNames, pendingRequests, onSucc
       setRows((prev) => [
         // an untouched blank row makes way for the pulled-in items
         ...prev.filter((r) => r.desc.trim() || r.sourceRequestId || r.cost > 0),
-        { rowId: nextRowId++, desc: req.itemName, spec: "", unit: req.unit, otherCost: 0, qty: req.qty, cost: req.cost, price: req.cost, priceRev: 0, sourceRequestId: req.id },
+        { rowId: nextRowId++, desc: req.itemName, spec: "", unit: req.unit, note: req.note ?? "", otherCost: 0, qty: req.qty, cost: req.cost, price: 0, priceRev: 0, sourceRequestId: req.id },
       ]);
     } else {
       setRows((prev) => prev.filter((r) => r.sourceRequestId !== req.id));
@@ -117,9 +113,6 @@ export function EditMbpDialog({ mbp, clients, siteNames, pendingRequests, onSucc
     }
   }
 
-  const subtotal = rows.reduce((s, r) => s + r.qty * r.price, 0);
-  const ppnValue = mbpPpnValue(rows, withPpn, ppnPercent);
-  const total = subtotal + ppnValue;
   const budget = mbpBudget(rows, ongkir, dllPercent);
 
   return (
@@ -164,24 +157,9 @@ export function EditMbpDialog({ mbp, clients, siteNames, pendingRequests, onSucc
 
               <MbpItemRows rows={rows} updateRow={updateRow} removeRow={removeRow} addRow={addRow} locked={fromRequest} />
 
-              <label className="field" style={{ display: "flex", alignItems: "center", gap: 8, flexDirection: "row", marginBottom: 0 }}>
-                <input type="checkbox" name="withPpn" checked={withPpn} onChange={(e) => setWithPpn(e.target.checked)} style={{ width: "auto" }} />
-                <span>Kena pajak (PPN {ppnPercent}%)</span>
-              </label>
-              {withPpn && (
-                <div className="field" style={{ marginBottom: 0, maxWidth: 140 }}>
-                  <label htmlFor={`edit-mbp-ppnPercent-${mbp.id}`} style={{ fontSize: 12 }}>Ubah persen pajak</label>
-                  <input
-                    className="input"
-                    id={`edit-mbp-ppnPercent-${mbp.id}`}
-                    name="ppnPercent"
-                    type="number"
-                    min={0}
-                    value={ppnPercent}
-                    onChange={(e) => setPpnPercent(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                  />
-                </div>
-              )}
+              {/* PPN is decided at the Penawaran stage — kept as-is here */}
+              {withPpn && <input type="hidden" name="withPpn" value="on" />}
+              <input type="hidden" name="ppnPercent" value={ppnPercent} />
 
               <div className="field" style={{ marginBottom: 0 }}>
                 <label>Biaya anggaran (lembar budgeting plan)</label>
@@ -198,11 +176,6 @@ export function EditMbpDialog({ mbp, clients, siteNames, pendingRequests, onSucc
                 </p>
               </div>
 
-              <div style={{ fontSize: 13, display: "grid", gap: 4, padding: "var(--space-3)", background: "color-mix(in srgb, var(--color-text) 4%, transparent)", borderRadius: "var(--radius-md)" }}>
-                <div style={{ display: "flex", justifyContent: "space-between" }}><span className="text-muted">Subtotal</span><span>{formatRp(subtotal)}</span></div>
-                {withPpn && <div style={{ display: "flex", justifyContent: "space-between" }}><span className="text-muted">PPN {ppnPercent}%</span><span>{formatRp(ppnValue)}</span></div>}
-                <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600 }}><span>Total</span><span>{formatRp(total)}</span></div>
-              </div>
 
               <div className="field">
                 <label htmlFor={`edit-mbp-signerName-${mbp.id}`}>Nama penandatangan (opsional)</label>
