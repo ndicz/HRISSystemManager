@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { AutoPrint } from "@/components/print/AutoPrint";
 import { BASE_PATH } from "@/lib/basePath";
+import { companyOf } from "@/lib/companies";
 
 export const PRINT_CSS = `
   .print-doc{font-family:Georgia,"Times New Roman",serif;color:#1d1f20;padding:32px 40px;font-size:13px;line-height:1.5;max-width:760px;margin:0 auto;background:#fff}
@@ -38,8 +39,11 @@ export function PrintDocumentInner({
   signRightLabel = "Hormat kami",
   signRightName,
   pageBreak = false,
+  company,
   children,
 }: {
+  // which of the office's companies the document goes out under (default WSP)
+  company?: string | null;
   docTitle: string;
   meta: ReactNode;
   signLeftLabel: string;
@@ -53,12 +57,18 @@ export function PrintDocumentInner({
   pageBreak?: boolean;
   children: ReactNode;
 }) {
+  const co = companyOf(company);
   return (
     <div className={"print-doc" + (pageBreak ? " page-break" : "")}>
       <div className="letterhead">
         {/* eslint-disable-next-line @next/next/no-img-element -- print output is server-rendered, plain HTML served straight to the print dialog, not part of Next's client image pipeline */}
-        <img className="letterhead-img" src={`${BASE_PATH}/kop-surat-wsp.jpg`} alt="PT Wana Samudra Persada" />
-        <div className="company-addr">Jl. Kawaluyaan Indah XVII No.33, Jatisari, Kec. Buahbatu, Kota Bandung, Jawa Barat 40286</div>
+        <img
+          className="letterhead-img"
+          src={`${BASE_PATH}${co.kop}`}
+          alt={co.name}
+          style={co.kopMaxHeight ? { width: "auto", maxWidth: "100%", maxHeight: co.kopMaxHeight } : undefined}
+        />
+        {co.address && <div className="company-addr">{co.address}</div>}
       </div>
       <div className="doc-title">{docTitle}</div>
       <div className="doc-meta">{meta}</div>
@@ -82,13 +92,13 @@ export function PrintDocumentInner({
         <div className="sign-box">
           {signRightLabel}
           <div className="sign-line">
-            PT Wana Samudra Persada
+            {co.name}
             {signRightName && <div>{signRightName}</div>}
           </div>
         </div>
       </div>
       )}
-      <div className="footer-note">Dokumen ini dibuat otomatis oleh sistem HR &amp; Payroll PT Wana Samudra Persada.</div>
+      <div className="footer-note">Dokumen ini dibuat otomatis oleh sistem {co.name}.</div>
     </div>
   );
 }
@@ -106,6 +116,7 @@ export function PrintDocument({
   approvedNote?: string;
   signRightLabel?: string;
   signRightName?: string;
+  company?: string | null;
   children: ReactNode;
 }) {
   return (

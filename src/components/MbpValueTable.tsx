@@ -92,7 +92,7 @@ export function MbpValueTable({ docs, label, save }: { docs: MbpValueDoc[]; labe
     <div style={{ overflowX: "auto" }}>
       <table className="table">
         <thead>
-          <tr><th>No. MBP</th><th>Klien</th><th>Pekerjaan</th><th>Status</th><th>{label}</th><th></th></tr>
+          <tr><th>No. Penawaran</th><th>Klien</th><th>Pekerjaan</th><th>Status</th><th>{label}</th><th></th></tr>
         </thead>
         <tbody>
           {docs.map((d) => {

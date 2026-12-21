@@ -3,8 +3,8 @@
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createMbp } from "@/app/(app)/mbp/actions";
-import { MbpCostSection, type MbpExtraRow } from "@/components/MbpCostSection";
-import type { MbpDiscount } from "@/lib/mbpValue";
+import { MbpCostSection, keyedExtras, type MbpExtraRow } from "@/components/MbpCostSection";
+import { parseExtraCosts } from "@/lib/mbpValue";
 import { MbpItemRows, type MbpItemRow } from "@/components/MbpItemRows";
 import { ClientCombobox, type ClientOption } from "@/components/ClientCombobox";
 import { formatActionError } from "@/lib/errors";
@@ -22,8 +22,14 @@ function emptyRow(): ItemRow {
 
 
 export function CreateMbpDialog({
-  clients, siteNames, pendingRequests, onSuccess, initialRequestIds, triggerLabel,
+  clients, siteNames, pendingRequests, onSuccess, initialRequestIds, triggerLabel, draft,
 }: {
+  // a saved draft MBP being continued
+  draft?: {
+    id: string; clientId: string | null; jobTitle: string | null; signerName: string | null;
+    ongkir?: number; dllPercent?: number; extraCosts?: unknown;
+    items: { desc: string; spec?: string | null; unit?: string | null; note?: string | null; otherCost?: number; qty: number; cost: number; price: number; sourceRequestId?: string | null }[];
+  };
   clients: ClientOption[]; siteNames: string[]; pendingRequests: PendingRequest[];
   onSuccess?: () => void;
   // Opened from a request row: that request's items come pre-filled.
@@ -47,13 +53,10 @@ export function CreateMbpDialog({
     return [...m.entries()].map(([key, reqs]) => ({ key, reqs }));
   })();
   const fromRequest = !!initialRequestIds || rows.some((r) => r.sourceRequestId);
+  const [signer, setSigner] = useState("");
   const checkedRequestIds = new Set(rows.map((r) => r.sourceRequestId).filter(Boolean));
 
   const [extras, setExtras] = useState<MbpExtraRow[]>([]);
-  // tax is a choice, not automatic
-  const [withPpn, setWithPpn] = useState(false);
-  const [ppnPercent, setPpnPercent] = useState(11);
-  const [discount, setDiscount] = useState<MbpDiscount>({ kind: "percent", value: 0 });
 
   function updateRow(rowId: number, patch: Partial<ItemRow>) {
     setRows((prev) => prev.map((r) => (r.rowId === rowId ? { ...r, ...patch } : r)));
@@ -83,7 +86,7 @@ export function CreateMbpDialog({
   function resetForm() {
     setRows([emptyRow()]);
     setClientId("");
-    setWithPpn(false); setPpnPercent(11); setExtras([]); setDiscount({ kind: "percent", value: 0 });
+    setExtras([]); setSigner(""); setPresetTitle("");
   }
 
   async function handleSubmit(formData: FormData) {
@@ -108,8 +111,23 @@ export function CreateMbpDialog({
     <>
       <button
         type="button"
-        className={initialRequestIds ? "btn btn-ghost" : "btn btn-primary"}
+        className={initialRequestIds || draft ? "btn btn-ghost" : "btn btn-primary"}
         onClick={() => {
+          if (draft) {
+            setRows(draft.items.length ? draft.items.map((it) => ({
+              rowId: nextRowId++, desc: it.desc, spec: it.spec ?? "", unit: it.unit ?? "", note: it.note ?? "",
+              otherCost: it.otherCost ?? 0, qty: it.qty, cost: it.cost, price: it.price, priceRev: 0, sourceRequestId: it.sourceRequestId ?? null,
+            })) : [emptyRow()]);
+            setClientId(draft.clientId ?? "");
+            setPresetTitle(draft.jobTitle ?? "");
+            setSigner(draft.signerName ?? "");
+            setExtras(keyedExtras([
+              ...((draft.ongkir ?? 0) > 0 ? [{ label: "Ongkir", kind: "amount" as const, value: draft.ongkir ?? 0 }] : []),
+              ...((draft.dllPercent ?? 0) > 0 ? [{ label: "DLL", kind: "percent" as const, value: draft.dllPercent ?? 0 }] : []),
+              ...parseExtraCosts(draft.extraCosts),
+            ]));
+            setFormKey((k) => k + 1);
+          }
           if (initialRequestIds) {
             const picked = pendingRequests.filter((r) => initialRequestIds.includes(r.id));
             setRows(picked.map((req) => ({ rowId: nextRowId++, desc: req.itemName, spec: "", unit: req.unit, note: req.note ?? "", otherCost: 0, qty: req.qty, cost: req.cost, price: 0, priceRev: 0, sourceRequestId: req.id })));
@@ -124,8 +142,9 @@ export function CreateMbpDialog({
       {open && (
         <div className="dialog-backdrop" onClick={() => setOpen(false)}>
           <div className="dialog" style={{ width: "min(1100px, 96vw)", maxHeight: "92vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
-            <div className="dialog-title">Buat MBP (Material Budget Plan)</div>
+            <div className="dialog-title">Buat MBP (Material Budget Plan){draft ? " — Draft" : ""}</div>
             <form key={formKey} ref={formRef} onSubmit={(e) => submitForm(e, handleSubmit)} style={{ display: "grid", gap: "var(--space-3)" }}>
+              {draft && <input type="hidden" name="draftId" value={draft.id} />}
               <div className="field">
                 <label htmlFor="mbp-clientId">Klien</label>
                 <ClientCombobox clients={clients} siteNames={siteNames} name="clientId" id="mbp-clientId" value={clientId} onChange={(id) => setClientId(id)} />
@@ -136,7 +155,7 @@ export function CreateMbpDialog({
                 <input className="input" id="mbp-jobTitle" name="jobTitle" defaultValue={presetTitle} placeholder="mis. Pengadaan AC ruang rawat inap" />
               </div>
 
-              {!initialRequestIds && pendingRequests.length > 0 && (
+              {!initialRequestIds && !draft && pendingRequests.length > 0 && (
                 <div className="field" style={{ marginBottom: 0 }}>
                   <label>Tarik dari permintaan barang</label>
                   <div style={{ display: "grid", gap: 4, maxHeight: 200, overflowY: "auto", padding: "var(--space-2)", border: "1px solid var(--color-divider)", borderRadius: "var(--radius-md)" }}>
@@ -161,23 +180,18 @@ export function CreateMbpDialog({
 
               <MbpItemRows rows={rows} updateRow={updateRow} removeRow={removeRow} addRow={addRow} locked={fromRequest} />
 
-              <MbpCostSection
-                rows={rows}
-                extras={extras} setExtras={setExtras}
-                withPpn={withPpn} setWithPpn={setWithPpn}
-                ppnPercent={ppnPercent} setPpnPercent={setPpnPercent}
-                discount={discount} setDiscount={setDiscount}
-              />
+              <MbpCostSection rows={rows} extras={extras} setExtras={setExtras} />
 
               <div className="field">
                 <label htmlFor="mbp-signerName">Nama penandatangan (opsional)</label>
-                <input className="input" id="mbp-signerName" name="signerName" placeholder="mis. Budi Santoso, Direktur" />
+                <input className="input" id="mbp-signerName" name="signerName" defaultValue={signer} placeholder="mis. Budi Santoso, Direktur" />
               </div>
 
               {error && <p style={{ color: "var(--color-danger)", fontSize: 13, margin: 0 }}>{error}</p>}
               <div className="dialog-actions">
                 <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)}>Batal</button>
-                <button type="submit" className="btn btn-primary" disabled={pending}>{pending ? "Menyimpan…" : "Buat MBP"}</button>
+                <button type="submit" name="intent" value="draft" className="btn btn-secondary" disabled={pending}>Simpan draft</button>
+                <button type="submit" name="intent" value="submit" className="btn btn-primary" disabled={pending}>{pending ? "Menyimpan…" : "Buat MBP"}</button>
               </div>
             </form>
           </div>

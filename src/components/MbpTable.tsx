@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { markMbpWon, rejectMbpByClient, convertMbpToInvoice } from "@/app/(app)/mbp/actions";
 import { formatRp } from "@/lib/payroll";
-import { mbpValues, penawaranBudgetOf } from "@/lib/mbpValue";
+import { mbpDocValues, penawaranBudgetOf } from "@/lib/mbpValue";
 import { BASE_PATH } from "@/lib/basePath";
 import { MbpPriceDialog } from "@/components/MbpPriceDialog";
 import { formatActionError } from "@/lib/errors";
@@ -24,8 +24,8 @@ type MbpRow = {
   ppnPercent: number;
   status: string;
   invoiceBjId: string | null;
-  items: { id?: string; desc: string; spec?: string | null; unit?: string | null; note?: string | null; otherCost?: number; qty: number; cost: number; price: number }[];
-  ongkir?: number; dllPercent?: number; extraCosts?: unknown; discountKind?: string; discountValue?: number; priceAccAt?: Date | null; reqNo?: string | null;
+  items: { id?: string; sourceRequestId?: string | null; desc: string; spec?: string | null; unit?: string | null; note?: string | null; otherCost?: number; qty: number; cost: number; price: number }[];
+  ongkir?: number; dllPercent?: number; extraCosts?: unknown; discountKind?: string; discountValue?: number; priceAccAt?: Date | null; companyKey?: string | null; isDraft?: boolean; reqNo?: string | null;
 };
 
 const STATUS_TAG: Record<string, string> = {
@@ -104,7 +104,7 @@ function RowActions({ mbp, onChanged }: { mbp: MbpRow; onChanged?: () => void })
 }
 
 export function MbpTable({ mbps, onChanged }: { mbps: MbpRow[]; onChanged?: () => void }) {
-  const rows = mbps.map((m) => ({ m, v: mbpValues(m.items), total: penawaranBudgetOf(m).grand }));
+  const rows = mbps.map((m) => ({ m, v: mbpDocValues(m), total: penawaranBudgetOf(m).grand }));
   const { sorted, sortKey, sortDir, toggleSort } = useSortableRows(rows, ({ m, v, total }, k) => {
     switch (k) {
       case "no": return m.mbpNo;
@@ -129,7 +129,7 @@ export function MbpTable({ mbps, onChanged }: { mbps: MbpRow[]; onChanged?: () =
       <table className="table">
         <thead>
           <tr>
-            {th("No. MBP", "no")}
+            {th("No. Penawaran", "no")}
             {th("Klien", "client")}
             {th("Tanggal", "date")}
             {th("Pekerjaan", "job")}

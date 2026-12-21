@@ -33,10 +33,12 @@ export default async function MbpPrintPage({ params }: { params: Promise<{ id: s
     <PrintDocument
       // The client-facing document never says "MBP" (internal term) — not in
       // the heading, the browser/PDF title or the details below.
-      title={`Penawaran - ${clientName}`}
+      title={`Penawaran ${mbp.mbpNo} - ${clientName}`}
       docTitle="Penawaran"
       meta={
         <>
+          No. Penawaran: <strong>{mbp.mbpNo}</strong>
+          <br />
           Kepada: <strong>{clientName}</strong>
           <br />
           {clientAddress}
@@ -50,6 +52,7 @@ export default async function MbpPrintPage({ params }: { params: Promise<{ id: s
       signLeftName={clientName}
       signRightName={mbp.signerName || undefined}
       approvedNote={mbp.status === "disetujui_klien" ? "Penawaran telah disetujui klien" : undefined}
+      company={mbp.companyKey}
     >
       <table>
         <thead>
@@ -79,16 +82,26 @@ export default async function MbpPrintPage({ params }: { params: Promise<{ id: s
               <td>{formatRp(x.amount)}</td>
             </tr>
           ))}
+          {b.discount > 0 && (
+            <>
+              <tr>
+                <td colSpan={3} style={right}>Harga sebelum diskon</td>
+                <td>{formatRp(b.beforeDiscount)}</td>
+              </tr>
+              <tr>
+                <td colSpan={3} style={right}>Diskon{mbp.discountKind === "amount" ? "" : ` ${mbp.discountValue}%`}</td>
+                <td>-{formatRp(b.discount)}</td>
+              </tr>
+              <tr>
+                <td colSpan={3} style={{ ...right, fontWeight: 600 }}>Harga setelah diskon</td>
+                <td style={{ fontWeight: 600 }}>{formatRp(b.afterDiscount)}</td>
+              </tr>
+            </>
+          )}
           {mbp.withPpn && (
             <tr>
               <td colSpan={3} style={right}>PPN {mbp.ppnPercent}%</td>
               <td>{formatRp(b.tax)}</td>
-            </tr>
-          )}
-          {b.discount > 0 && (
-            <tr>
-              <td colSpan={3} style={right}>Diskon{mbp.discountKind === "amount" ? "" : ` ${mbp.discountValue}%`}</td>
-              <td>-{formatRp(b.discount)}</td>
             </tr>
           )}
           <tr className="total">

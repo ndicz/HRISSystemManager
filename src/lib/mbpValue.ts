@@ -1,17 +1,14 @@
-// Per-project figures from an MBP document's items. Penawaran is the
-// selling price (what the client is quoted), nilai MBP the material cost
-// behind it; PPN is a pass-through to the tax office, so profit is always
-// before PPN. Cancelled and client-rejected documents don't count.
-export type MbpValueItem = { qty: number; cost: number; price: number };
-
-// The budgeting-plan sheet: Total (items at their price, plus any old
-// per-item biaya lain), then the biaya lain-lain lines the user writes —
-// each either a percentage of the item total ("DLL 10%") or a fixed
-// amount ("Ongkir Rp150.000") — then PAJAK % on all of that, and the Grand
-// Total. `ongkir` and `dllPercent` are the older fixed fields, still
-// counted for documents saved before the lines existed.
+// One document, two sides.
+// - The MBP (budgeting plan, Jibal): Total of the items at harga MBP, then
+//   the biaya lain-lain lines the user writes — each a percentage of the
+//   item total ("DLL 10%") or a fixed amount ("Ongkir Rp150.000") — and the
+//   Grand Total. No pajak or diskon on this side.
+// - The Penawaran (Marketing): the same lines on the harga penawaran
+//   total = harga sebelum diskon; then Diskon (% of that, or a fixed
+//   amount) = harga setelah diskon; then PPN on that; Total penawaran.
+// `ongkir` and `dllPercent` are the older fixed fields, still counted for
+// documents saved before the lines existed.
 export type MbpExtraCost = { label: string; kind: "percent" | "amount"; value: number };
-// Diskon comes last, under PAJAK: a % of the total after tax, or a fixed amount.
 export type MbpDiscount = { kind: "percent" | "amount"; value: number };
 export const discountOf = (kind: string | null | undefined, value: number | null | undefined): MbpDiscount =>
   ({ kind: kind === "amount" ? "amount" : "percent", value: Math.max(0, value ?? 0) });
@@ -43,12 +40,12 @@ export function mbpBudget(
     ...(dllPercent > 0 ? [{ label: "DLL", kind: "percent" as const, value: dllPercent }] : []),
     ...extras.filter((x) => x.value > 0),
   ].map((x) => ({ ...x, amount: x.kind === "amount" ? Math.round(x.value) : Math.round((total * x.value) / 100) }));
-  const beforeTax = total + lines.reduce((s, x) => s + x.amount, 0);
-  const tax = Math.round((beforeTax * taxPercent) / 100);
-  const afterTax = beforeTax + tax;
+  const beforeDiscount = total + lines.reduce((s, x) => s + x.amount, 0);
   const dv = Math.max(0, discount.value || 0);
-  const disc = Math.min(afterTax, Math.round(discount.kind === "amount" ? dv : (afterTax * dv) / 100));
-  return { total, lines, tax, discount: disc, grand: afterTax - disc };
+  const disc = Math.min(beforeDiscount, Math.round(discount.kind === "amount" ? dv : (beforeDiscount * dv) / 100));
+  const afterDiscount = beforeDiscount - disc;
+  const tax = Math.round((afterDiscount * taxPercent) / 100);
+  return { total, lines, beforeDiscount, discount: disc, afterDiscount, tax, grand: afterDiscount + tax };
 }
 
 // "DLL 10%" / "Ongkir" — the label a line is shown and printed with
@@ -57,10 +54,6 @@ export function extraCostLabel(x: MbpExtraCost) {
   return x.kind === "percent" ? `${name} ${x.value}%` : name;
 }
 
-// The whole MBP document's figures, both sides of it: the budgeting plan
-// (harga MBP) and the penawaran (harga penawaran) — the same biaya
-// lain-lain lines, pajak and diskon applied to each. A % line or diskon
-// follows its side's total; a fixed Rp line is the same on both.
 export type MbpDoc = {
   items: { qty: number; cost: number; price: number; otherCost?: number }[];
   ongkir?: number; dllPercent?: number; extraCosts?: unknown;
@@ -68,31 +61,26 @@ export type MbpDoc = {
   discountKind?: string | null; discountValue?: number | null;
 };
 
-const docExtras = (d: MbpDoc) => ({
-  extras: parseExtraCosts(d.extraCosts),
-  tax: d.withPpn ? d.ppnPercent : 0,
-  discount: discountOf(d.discountKind, d.discountValue),
-});
-
-export function mbpBudgetOf(d: MbpDoc) {
-  const x = docExtras(d);
-  return mbpBudget(d.items, d.ongkir ?? 0, d.dllPercent ?? 0, x.extras, x.tax, x.discount);
+// The MBP side: items at harga MBP + biaya lain-lain. No pajak, no diskon.
+export function mbpBudgetOf(d: Omit<MbpDoc, "withPpn" | "ppnPercent"> & Partial<MbpDoc>) {
+  return mbpBudget(d.items, d.ongkir ?? 0, d.dllPercent ?? 0, parseExtraCosts(d.extraCosts));
 }
 
+// The Penawaran side: items at harga penawaran (or `prices` while they're
+// being edited) + the same biaya lain-lain, then diskon, then PPN.
 export function penawaranBudgetOf(d: MbpDoc, prices?: number[]) {
-  const x = docExtras(d);
   const items = d.items.map((i, k) => ({ qty: i.qty, cost: prices ? (prices[k] ?? 0) : i.price }));
-  return mbpBudget(items, d.ongkir ?? 0, d.dllPercent ?? 0, x.extras, x.tax, x.discount);
+  return mbpBudget(items, d.ongkir ?? 0, d.dllPercent ?? 0, parseExtraCosts(d.extraCosts), d.withPpn ? d.ppnPercent : 0, discountOf(d.discountKind, d.discountValue));
 }
 
 export const MBP_STATUS_NOT_COUNTED = ["dibatalkan", "ditolak_klien"];
 
-export function mbpValues(items: MbpValueItem[]) {
-  const penawaran = items.reduce((s, i) => s + i.qty * i.price, 0);
-  const nilaiMbp = items.reduce((s, i) => s + i.qty * i.cost, 0);
-  const laba = penawaran - nilaiMbp;
-  const marginPct = penawaran > 0 ? (laba / penawaran) * 100 : 0;
-  return { penawaran, nilaiMbp, laba, marginPct };
+// Rugi laba of one document: the penawaran after diskon and before PPN
+// (PPN only passes through to the tax office) against the MBP grand total.
+export function mbpDocValues(d: MbpDoc) {
+  const penawaran = penawaranBudgetOf(d).afterDiscount;
+  const nilaiMbp = mbpBudgetOf(d).grand;
+  return { penawaran, nilaiMbp, laba: penawaran - nilaiMbp };
 }
 
 export const MBP_STATUS_LABEL: Record<string, string> = {

@@ -9,6 +9,7 @@ import { MBP_OFFICE_DENY } from "@/lib/rbac";
 import { revalidatePath } from "next/cache";
 import { nextMbpNo, nextInvoiceBjNo, nextRequestNo, retryOnDuplicateNumber } from "@/lib/docNumber";
 import { mbpRequestVisibleTo } from "@/lib/mbpValue";
+import { COMPANY_KEYS } from "@/lib/companies";
 import { findOrCreateClientByName } from "@/app/(app)/klien/actions";
 
 // A requisition form: header (project title, site, division, building,
@@ -174,10 +175,6 @@ async function reqNoOf(items: MbpItemInput[]): Promise<string | null> {
   const nos = [...new Set(rows.map((r) => r.reqNo).filter((v): v is string => !!v))];
   return nos.length > 0 ? nos.join(", ") : null;
 }
-async function reqNoPatch(items: MbpItemInput[]): Promise<{ reqNo?: string }> {
-  const no = await reqNoOf(items);
-  return no ? { reqNo: no } : {};
-}
 
 // Biaya lain-lain lines under the items: "extraLabel{j}", "extraKind{j}"
 // (percent of the item total, or a fixed amount) and "extraValue{j}".
@@ -193,125 +190,92 @@ function parseExtraCostLines(formData: FormData) {
   return out;
 }
 
+// Save the MBP form. "intent" = "draft" keeps it as a draft: no number yet
+// (a DRAFT-… placeholder), not shown in Penawaran, and the requests it
+// pulled in stay "menunggu" but reserved to it (mbpId set) so nobody else
+// takes them. Otherwise it's created for real: numbered, and its requests
+// are ACC'd and consumed. "draftId" continues an existing draft — saving
+// it again, or turning it into the real MBP (same record, now numbered).
 export async function createMbp(formData: FormData) {
   const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
+  const asDraft = formData.get("intent") === "draft";
+  const draftId = String(formData.get("draftId") ?? "").trim() || null;
 
   const clientId = String(formData.get("clientId") ?? "").trim() || null;
   const clientNameManual = String(formData.get("clientNameManual") ?? "").trim() || null;
-  if (!clientId && !clientNameManual) throw new UserError("Klien wajib dipilih atau diisi manual.");
+  if (!clientId && !clientNameManual && !asDraft) throw new UserError("Klien wajib dipilih atau diisi manual.");
 
   const items = parseMbpItems(formData);
   if (items.length === 0) throw new UserError("Minimal 1 item wajib diisi.");
 
-  const jobTitle = String(formData.get("jobTitle") ?? "").trim() || null;
-  const signerName = String(formData.get("signerName") ?? "").trim() || null;
-  const withPpn = formData.get("withPpn") === "on";
-  const ppnPercent = Math.max(0, parseInt(String(formData.get("ppnPercent") ?? "11"), 10) || 0);
-  const ongkir = Math.max(0, parseInt(String(formData.get("ongkir") ?? "0"), 10) || 0);
-  const dllPercent = Math.max(0, parseInt(String(formData.get("dllPercent") ?? "0"), 10) || 0);
-  const extraCosts = parseExtraCostLines(formData);
-  const discountKind = formData.get("discountKind") === "amount" ? "amount" : "percent";
-  const discountValue = Math.max(0, parseFloat(String(formData.get("discountValue") ?? "0")) || 0);
-
-  const mbp = await retryOnDuplicateNumber(async () => db.mbp.create({
-    data: {
-      mbpNo: await nextMbpNo(),
-      clientId,
-      clientNameManual: clientId ? null : clientNameManual,
-      jobTitle,
-      signerName,
-      withPpn,
-      ppnPercent,
-      ongkir,
-      dllPercent,
-      extraCosts,
-      discountKind,
-      discountValue,
-      reqNo: await reqNoOf(items),
-      items: { create: items.map(({ desc, spec, unit, note, qty, cost, otherCost, price }) => ({ desc, spec, unit, note, qty, cost, otherCost, price })) },
-    },
-  }));
-
-  // Pulling a pending request into an Mbp *is* the ACC now — there's no
-  // separate approve step in the Permintaan tab anymore. A request that
-  // was already approved-but-unconsumed under the old flow is accepted
-  // here too (status left as-is), so nothing legacy gets stranded.
-  const sourceIds = items.map((i) => i.sourceRequestId).filter((v): v is string => !!v);
-  if (sourceIds.length > 0) {
-    await db.mbpRequest.updateMany({
-      where: { id: { in: sourceIds }, mbpId: null },
-      data: { mbpId: mbp.id, status: "disetujui", decidedAt: new Date() },
-    });
+  if (draftId) {
+    const d = await db.mbp.findUnique({ where: { id: draftId }, select: { isDraft: true } });
+    if (!d?.isDraft) throw new UserError("Draft MBP tidak ditemukan atau sudah disimpan.");
   }
 
+  // Pajak and diskon are set at the Penawaran stage (Cek & ACC), not here.
+  const data = {
+    clientId,
+    clientNameManual: clientId ? null : clientNameManual,
+    jobTitle: String(formData.get("jobTitle") ?? "").trim() || null,
+    signerName: String(formData.get("signerName") ?? "").trim() || null,
+    ongkir: Math.max(0, parseInt(String(formData.get("ongkir") ?? "0"), 10) || 0),
+    dllPercent: Math.max(0, parseInt(String(formData.get("dllPercent") ?? "0"), 10) || 0),
+    extraCosts: parseExtraCostLines(formData),
+    reqNo: await reqNoOf(items),
+    isDraft: asDraft,
+  };
+  const itemRows = items.map(({ desc, spec, unit, note, qty, cost, otherCost, price, sourceRequestId }) => ({ desc, spec, unit, note, qty, cost, otherCost, price, sourceRequestId }));
+
+  const mbp = await retryOnDuplicateNumber(async () => {
+    const mbpNo = asDraft ? `DRAFT-${randomUUID().slice(0, 8)}` : await nextMbpNo();
+    if (draftId) {
+      return db.mbp.update({
+        where: { id: draftId },
+        data: {
+          ...data,
+          // a draft keeps its placeholder; the real number comes on saving
+          ...(asDraft ? {} : { mbpNo, date: new Date(), withPpn: false }),
+          items: { deleteMany: {}, create: itemRows },
+        },
+      });
+    }
+    return db.mbp.create({ data: { ...data, mbpNo, withPpn: false, items: { create: itemRows } } });
+  });
+
+  const sourceIds = items.map((i) => i.sourceRequestId).filter((v): v is string => !!v);
+  await db.$transaction([
+    // requests a continued draft no longer includes go back to the pool
+    db.mbpRequest.updateMany({
+      where: { mbpId: mbp.id, id: { notIn: sourceIds } },
+      data: { mbpId: null, status: "menunggu", decidedAt: null },
+    }),
+    // Pulling a pending request into a real Mbp *is* its ACC; a draft only
+    // reserves it.
+    db.mbpRequest.updateMany({
+      where: { id: { in: sourceIds }, OR: [{ mbpId: null }, { mbpId: mbp.id }] },
+      data: asDraft ? { mbpId: mbp.id } : { mbpId: mbp.id, status: "disetujui", decidedAt: new Date() },
+    }),
+  ]);
+
   await db.auditLog.create({
-    data: { userId: session.user.id, action: "mbp.create", entity: "Mbp", entityId: mbp.id, detail: mbp.mbpNo },
+    data: { userId: session.user.id, action: asDraft ? "mbp.draft" : "mbp.create", entity: "Mbp", entityId: mbp.id, detail: mbp.mbpNo },
   });
 
   revalidatePath("/mbp");
 }
 
-export async function updateMbp(id: string, formData: FormData) {
+export async function deleteMbpDraft(id: string) {
   const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
-
-  const existing = await db.mbp.findUnique({ where: { id } });
-  if (!existing) throw new UserError("MBP tidak ditemukan.");
-  if (existing.status === "dibatalkan" || existing.invoiceBjId) {
-    throw new UserError("MBP yang sudah dibatalkan/dikonversi jadi invoice tidak bisa diedit.");
-  }
-  if (existing.priceAccAt) throw new UserError("MBP ini sudah dicek & di-ACC, tidak bisa diedit lagi.");
-
-  const clientId = String(formData.get("clientId") ?? "").trim() || null;
-  const clientNameManual = String(formData.get("clientNameManual") ?? "").trim() || null;
-  if (!clientId && !clientNameManual) throw new UserError("Klien wajib dipilih atau diisi manual.");
-
-  const items = parseMbpItems(formData);
-  if (items.length === 0) throw new UserError("Minimal 1 item wajib diisi.");
-
-  const jobTitle = String(formData.get("jobTitle") ?? "").trim() || null;
-  const signerName = String(formData.get("signerName") ?? "").trim() || null;
-  const withPpn = formData.get("withPpn") === "on";
-  const ppnPercent = Math.max(0, parseInt(String(formData.get("ppnPercent") ?? "11"), 10) || 0);
-  const ongkir = Math.max(0, parseInt(String(formData.get("ongkir") ?? "0"), 10) || 0);
-  const dllPercent = Math.max(0, parseInt(String(formData.get("dllPercent") ?? "0"), 10) || 0);
-  const extraCosts = parseExtraCostLines(formData);
-  const discountKind = formData.get("discountKind") === "amount" ? "amount" : "percent";
-  const discountValue = Math.max(0, parseFloat(String(formData.get("discountValue") ?? "0")) || 0);
-
-  // Same consumption rule as createMbp — a request pulled in during an
-  // edit is locked to this MBP too (and ACC'd in the same step), so it
-  // can't also end up in another one.
-  const sourceIds = items.map((i) => i.sourceRequestId).filter((v): v is string => !!v);
-  if (sourceIds.length > 0) {
-    await db.mbpRequest.updateMany({
-      where: { id: { in: sourceIds }, mbpId: null },
-      data: { mbpId: id, status: "disetujui", decidedAt: new Date() },
-    });
-  }
-
-  await db.mbp.update({
-    where: { id },
-    data: {
-      clientId,
-      clientNameManual: clientId ? null : clientNameManual,
-      jobTitle,
-      signerName,
-      withPpn,
-      ppnPercent,
-      ongkir,
-      dllPercent,
-      extraCosts,
-      discountKind,
-      discountValue,
-      ...(await reqNoPatch(items)),
-      items: { deleteMany: {}, create: items.map(({ desc, spec, unit, note, qty, cost, otherCost, price }) => ({ desc, spec, unit, note, qty, cost, otherCost, price })) },
-    },
-  });
-
+  const d = await db.mbp.findUnique({ where: { id }, select: { isDraft: true, mbpNo: true } });
+  if (!d?.isDraft) throw new UserError("Hanya draft MBP yang bisa dihapus.");
+  await db.$transaction([
+    db.mbpRequest.updateMany({ where: { mbpId: id }, data: { mbpId: null, status: "menunggu", decidedAt: null } }),
+    db.mbp.delete({ where: { id } }),
+  ]);
   await db.auditLog.create({
-    data: { userId: session.user.id, action: "mbp.update", entity: "Mbp", entityId: id, detail: existing.mbpNo },
+    data: { userId: session.user.id, action: "mbp.draft.delete", entity: "Mbp", entityId: id, detail: d.mbpNo },
   });
-
   revalidatePath("/mbp");
 }
 
@@ -539,6 +503,8 @@ export async function fetchMbps() {
     discountKind: m.discountKind,
     discountValue: m.discountValue,
     priceAccAt: m.priceAccAt,
+    companyKey: m.companyKey,
+    isDraft: m.isDraft,
     reqNo: m.reqNo,
     status: m.status,
     invoiceBjId: m.invoiceBjId,
@@ -558,6 +524,13 @@ export async function accMbpPrices(id: string, formData: FormData) {
   if (mbp.status === "dibatalkan" || mbp.invoiceBjId) {
     throw new UserError("Penawaran yang sudah dibatalkan/dikonversi jadi invoice tidak bisa diubah.");
   }
+  // the company is chosen once, at the first ACC, and fixed afterwards
+  let companyKey = mbp.companyKey;
+  if (!companyKey) {
+    const picked = String(formData.get("companyKey") ?? "");
+    if (!(COMPANY_KEYS as string[]).includes(picked)) throw new UserError("Pilih perusahaan untuk kop surat penawaran.");
+    companyKey = picked;
+  }
   const prices: { itemId: string; price: number }[] = [];
   for (let k = 1; formData.has(`itemId${k}`); k++) {
     prices.push({
@@ -571,6 +544,7 @@ export async function accMbpPrices(id: string, formData: FormData) {
       where: { id },
       data: {
         priceAccAt: new Date(),
+        companyKey,
         withPpn: formData.get("withPpn") === "on",
         ppnPercent: Math.max(0, parseInt(String(formData.get("ppnPercent") ?? "11"), 10) || 0),
         // the older fixed fields are folded into the lines
