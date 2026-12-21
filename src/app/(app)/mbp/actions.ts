@@ -506,3 +506,28 @@ export async function fetchMbps() {
     items: m.items,
   }));
 }
+
+// Penawaran stage: Marketing fills in the harga penawaran (harga jual per
+// satuan) for each item of an MBP — the price the client is quoted and the
+// one printed on the penawaran. The MBP's own figures (harga modal, biaya
+// lain-lain) are left as Jibal entered them.
+export async function setMbpPrices(id: string, prices: { itemId: string; price: number }[]) {
+  const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
+  const mbp = await db.mbp.findUnique({ where: { id } });
+  if (!mbp) throw new UserError("MBP tidak ditemukan.");
+  if (mbp.status === "dibatalkan" || mbp.invoiceBjId) {
+    throw new UserError("Penawaran yang sudah dibatalkan/dikonversi jadi invoice tidak bisa diubah.");
+  }
+  await db.$transaction(
+    prices.map((p) =>
+      db.mbpItem.updateMany({
+        where: { id: p.itemId, mbpId: id },
+        data: { price: Math.max(0, Math.round(Number(p.price) || 0)) },
+      }),
+    ),
+  );
+  await db.auditLog.create({
+    data: { userId: session.user.id, action: "mbp.price", entity: "Mbp", entityId: id, detail: mbp.mbpNo },
+  });
+  revalidatePath("/mbp");
+}

@@ -8,6 +8,7 @@ import { mbpTotal } from "@/lib/finance";
 import { mbpValues } from "@/lib/mbpValue";
 import { BASE_PATH } from "@/lib/basePath";
 import { EditMbpDialog } from "@/components/EditMbpDialog";
+import { MbpPriceDialog } from "@/components/MbpPriceDialog";
 import type { ClientOption } from "@/components/ClientCombobox";
 import { formatActionError } from "@/lib/errors";
 
@@ -26,7 +27,7 @@ type MbpRow = {
   ppnPercent: number;
   status: string;
   invoiceBjId: string | null;
-  items: { desc: string; spec?: string | null; unit?: string | null; note?: string | null; otherCost?: number; qty: number; cost: number; price: number }[];
+  items: { id?: string; desc: string; spec?: string | null; unit?: string | null; note?: string | null; otherCost?: number; qty: number; cost: number; price: number }[];
   ongkir?: number; dllPercent?: number; extraCosts?: unknown; discountKind?: string; discountValue?: number; reqNo?: string | null;
 };
 
@@ -82,7 +83,16 @@ function RowActions({ mbp, clients, siteNames, pendingRequests, onChanged }: { m
           Edit
         </button>
       )}
-      <a className="btn btn-ghost" href={`${BASE_PATH}/print/mbp/${mbp.id}`} target="_blank" rel="noopener noreferrer">Cetak penawaran</a>
+      {canEdit && <MbpPriceDialog mbpId={mbp.id} mbpNo={mbp.mbpNo} items={mbp.items} withPpn={mbp.withPpn} ppnPercent={mbp.ppnPercent} onSuccess={onChanged} />}
+      <a
+        className="btn btn-ghost"
+        href={`${BASE_PATH}/print/mbp/${mbp.id}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => { if (mbp.items.every((i) => !i.price) && !window.confirm("Harga penawaran belum diisi — semua masih Rp0. Tetap cetak?")) e.preventDefault(); }}
+      >
+        Cetak penawaran
+      </a>
       {open && (
         <button type="button" className="btn btn-ghost" disabled={advPending} onClick={() => run(() => markMbpWon(mbp.id), startAdv, `Tandai penawaran "${mbp.mbpNo}" berhasil?`)}>
           Berhasil
