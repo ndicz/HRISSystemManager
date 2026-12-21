@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { rejectMbpRequests } from "@/app/(app)/mbp/actions";
 import { formatActionError } from "@/lib/errors";
 import { BASE_PATH } from "@/lib/basePath";
+import { SortableTh, useSortableRows } from "@/components/SortableHeader";
 
 type RequestRow = {
   id: string;
@@ -92,31 +93,46 @@ function GroupedRequestList({
   requests: RequestRow[]; office: boolean; onChanged?: () => void;
   renderActions?: (rows: RequestRow[]) => React.ReactNode;
 }) {
-  const groups = new Map<string, RequestRow[]>();
+  const byKey = new Map<string, RequestRow[]>();
   for (const r of requests) {
     const key = r.reqNo ?? r.id;
-    groups.set(key, [...(groups.get(key) ?? []), r]);
+    byKey.set(key, [...(byKey.get(key) ?? []), r]);
   }
+  const groups = [...byKey.entries()].map(([key, rows]) => {
+    const waiting = rows.filter((r) => r.status === "menunggu");
+    const status = waiting.length > 0 ? "menunggu" : rows.every((r) => r.status === "ditolak") ? "ditolak" : "disetujui";
+    return { key, rows, waiting, status, first: rows[0] };
+  });
+  const { sorted, sortKey, sortDir, toggleSort } = useSortableRows(groups, (g, k) => {
+    switch (k) {
+      case "date": return g.first.createdAt;
+      case "reqNo": return g.first.reqNo;
+      case "project": return g.first.projectTitle || g.first.siteName;
+      case "items": return g.rows.length;
+      case "requester": return g.first.requesterName;
+      case "status": return STATUS_LABEL[g.status];
+      case "note": return g.first.decisionNote;
+      default: return null;
+    }
+  });
+  const th = (label: string, key: string) => <SortableTh label={label} sortKey={key} activeKey={sortKey} dir={sortDir} onSort={toggleSort} />;
   return (
     <div style={{ overflowX: "auto" }}>
       <table className="table">
         <thead>
           <tr>
-            <th>Tanggal</th>
-            <th>No. Request</th>
-            <th>Project</th>
-            <th>Barang</th>
-            {office && <th>Peminta</th>}
-            <th>Status</th>
-            <th>Catatan keputusan</th>
+            {th("Tanggal", "date")}
+            {th("No. Request", "reqNo")}
+            {th("Project", "project")}
+            {th("Barang", "items")}
+            {office && th("Peminta", "requester")}
+            {th("Status", "status")}
+            {th("Catatan keputusan", "note")}
             <th></th>
           </tr>
         </thead>
         <tbody>
-          {[...groups.entries()].map(([key, rows]) => {
-            const first = rows[0];
-            const waiting = rows.filter((r) => r.status === "menunggu");
-            const status = waiting.length > 0 ? "menunggu" : rows.every((r) => r.status === "ditolak") ? "ditolak" : "disetujui";
+          {sorted.map(({ key, rows, first, waiting, status }) => {
             const inMbp = rows.some((r) => r.mbpId);
             return (
               <tr key={key}>
