@@ -5,15 +5,22 @@ import { requirePageAccess } from "@/lib/authz";
 import { formatRp } from "@/lib/payroll";
 import { mbpBudgetOf, penawaranBudgetOf, extraCostLabel } from "@/lib/mbpValue";
 import { companyOf } from "@/lib/companies";
-import { MbpDetailActions, MbpDraftActions } from "@/components/MbpDetailActions";
+import { MbpToolActions, MbpDecisionBanner, MbpDraftActions } from "@/components/MbpDetailActions";
 
 const STATUS_LABEL: Record<string, string> = {
   draft: "Belum dikirim", terkirim: "Terkirim", disetujui_klien: "Berhasil", ditolak_klien: "Gagal", dibatalkan: "Dibatalkan",
 };
+const STATUS_TAG: Record<string, string> = {
+  draft: "tag-neutral", terkirim: "tag-info", disetujui_klien: "tag-success", ditolak_klien: "tag-danger", dibatalkan: "tag-danger",
+};
 const fmtDate = (d: Date | null | undefined) => (d ? d.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }) : "—");
+const fmtShort = (d: Date | null | undefined) => (d ? d.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "");
 
-// Read-only detail of one MBP / penawaran — reachable at any stage, also
-// after the prices are ACC'd, so the figures can always be looked at.
+type StepState = "done" | "current" | "todo" | "failed";
+
+// Detail of one MBP / penawaran — reachable at any stage, also after the
+// prices are ACC'd, so the figures can always be looked at. Every change
+// to it is made here too (see MbpDetailActions).
 export default async function MbpDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string }> }) {
   const session = await requirePageAccess("/mbp");
   if (session.user.role === "EMPLOYEE") redirect("/akses-ditolak");
@@ -29,8 +36,11 @@ export default async function MbpDetailPage({ params, searchParams }: { params: 
   const cost = mbpBudgetOf(mbp);
   const pen = penawaranBudgetOf(mbp);
   const acc = !!mbp.priceAccAt;
+  const priced = acc || !!mbp.priceDraftAt;
   const laba = pen.afterDiscount - cost.grand;
+  const margin = pen.afterDiscount > 0 ? (laba / pen.afterDiscount) * 100 : 0;
   const reqNos = [...new Set(mbp.requests.map((r) => r.reqNo).filter(Boolean))];
+  const clientName = mbp.client?.name ?? mbp.clientNameManual ?? "—";
   const row = {
     ...mbp,
     clientName: mbp.client?.name ?? mbp.clientNameManual ?? "-",
@@ -42,113 +52,227 @@ export default async function MbpDetailPage({ params, searchParams }: { params: 
       db.site.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
     ])
     : [[], []];
-  const right = { textAlign: "right" } as const;
 
-  const info: [string, React.ReactNode][] = [
-    ["No. Penawaran", mbp.isDraft ? "— (draft MBP, belum bernomor)" : mbp.mbpNo],
-    ["Klien", mbp.client?.name ?? mbp.clientNameManual ?? "—"],
-    ["Pekerjaan", mbp.jobTitle || "—"],
-    ["Tanggal", fmtDate(mbp.date)],
-    ["Perusahaan (kop)", mbp.companyKey ? companyOf(mbp.companyKey).name : "Belum dipilih"],
-    ["Status", STATUS_LABEL[mbp.status] ?? mbp.status],
-    ["Harga penawaran", acc ? `ACC ${fmtDate(mbp.priceAccAt)}` : mbp.priceDraftAt ? `Draft (${fmtDate(mbp.priceDraftAt)})` : "Belum dicek"],
-    ["Penanda tangan", mbp.signerName || "—"],
-    ["Dari request", reqNos.length ? reqNos.join(", ") : "—"],
+  // Where this penawaran is: MBP → harga ACC → hasil klien → invoice
+  const open = mbp.status === "draft" || mbp.status === "terkirim";
+  const steps: { title: string; note: string; state: StepState }[] = [
+    mbp.isDraft
+      ? { title: "MBP (draft)", note: "Belum bernomor", state: "current" }
+      : { title: "MBP dibuat", note: fmtShort(mbp.createdAt), state: "done" },
+    acc
+      ? { title: "Harga di-ACC", note: fmtShort(mbp.priceAccAt), state: "done" }
+      : { title: "Harga di-ACC", note: mbp.priceDraftAt ? "Draft harga tersimpan" : "Belum dicek", state: mbp.isDraft ? "todo" : "current" },
+    mbp.status === "disetujui_klien" ? { title: "Hasil klien", note: "Berhasil", state: "done" }
+      : mbp.status === "ditolak_klien" ? { title: "Hasil klien", note: "Gagal", state: "failed" }
+        : mbp.status === "dibatalkan" ? { title: "Hasil klien", note: "Dibatalkan", state: "failed" }
+          : { title: "Hasil klien", note: acc && open && !mbp.isDraft ? "Menunggu jawaban" : "Setelah harga di-ACC", state: acc && open && !mbp.isDraft ? "current" : "todo" },
+    mbp.invoiceBjId ? { title: "Jadi invoice", note: "Selesai", state: "done" }
+      : mbp.status === "disetujui_klien" ? { title: "Jadi invoice", note: "Siap dikonversi", state: "current" }
+        : { title: "Jadi invoice", note: "Setelah berhasil", state: "todo" },
   ];
 
+  const kind = fromPenawaran ? "penawaran" : "MBP";
+
   return (
-    <div>
-      <div className="page-header" style={{ marginBottom: "var(--space-6)", display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "var(--space-4)", flexWrap: "wrap" }}>
-        <div>
-          <Link href={fromPenawaran ? "/mbp?tab=penawaran" : "/mbp"} className="btn btn-secondary" style={{ marginBottom: "var(--space-3)", fontSize: 17, fontWeight: 600, padding: "12px 24px", minHeight: 48 }}>
-            &larr; Kembali ke {fromPenawaran ? "Penawaran" : "MBP"}
-          </Link>
-          <h1 style={{ margin: 0 }}>Detail {fromPenawaran ? "penawaran" : "MBP"} {mbp.isDraft ? "(draft)" : mbp.mbpNo}</h1>
-        </div>
-        <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
-          {mbp.isDraft
-            ? <MbpDraftActions mbp={row} clients={clients} siteNames={sites.map((x) => x.name)} />
-            : <MbpDetailActions mbp={row} />}
-        </div>
+    <div className="mbpd">
+      <div style={{ display: "flex", alignItems: "center", gap: "var(--space-4)", flexWrap: "wrap" }}>
+        <Link href={fromPenawaran ? "/mbp?tab=penawaran" : "/mbp"} className="btn btn-secondary" style={{ fontSize: 17, fontWeight: 600, padding: "12px 24px", minHeight: 48 }}>
+          &larr; Kembali ke {fromPenawaran ? "Penawaran" : "MBP"}
+        </Link>
       </div>
 
-      <div className="card" style={{ marginBottom: "var(--space-4)" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: "var(--space-3)" }}>
-          {info.map(([k, v]) => (
-            <div key={k}>
-              <div className="card-kicker">{k}</div>
-              <div style={{ fontSize: 14, marginTop: 2 }}>{v}</div>
+      <section className="mbpd-card mbpd-head">
+        <div className="mbpd-head-top">
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span className="card-kicker" style={{ fontSize: 11 }}>Detail {kind}</span>
+              {mbp.isDraft
+                ? <span className="tag tag-warning tag-dot">Draft MBP</span>
+                : <span className={`tag tag-dot ${STATUS_TAG[mbp.status] ?? "tag-neutral"}`}>{STATUS_LABEL[mbp.status] ?? mbp.status}</span>}
+              {!mbp.isDraft && (acc
+                ? <span className="tag tag-success">Harga ACC · {fmtShort(mbp.priceAccAt)}</span>
+                : mbp.priceDraftAt
+                  ? <span className="tag tag-warning">Harga masih draft</span>
+                  : <span className="tag tag-neutral">Harga belum dicek</span>)}
             </div>
+            <h1 className="mbpd-title">{mbp.isDraft ? "Draft MBP" : mbp.mbpNo}</h1>
+            <p className="mbpd-sub">{clientName}{mbp.jobTitle ? ` · ${mbp.jobTitle}` : ""}</p>
+          </div>
+          <div className="mbpd-tools">
+            {mbp.isDraft
+              ? <MbpDraftActions mbp={row} clients={clients} siteNames={sites.map((x) => x.name)} />
+              : <MbpToolActions mbp={row} />}
+          </div>
+        </div>
+        <ol className="mbpd-steps" aria-label="Tahap penawaran">
+          {steps.map((s, k) => (
+            <li key={s.title} className="mbpd-step" data-state={s.state}>
+              <div className="mbpd-step-bar" />
+              <div className="mbpd-step-title">{k + 1} · {s.title}</div>
+              <div className="mbpd-step-note">{s.note || "—"}</div>
+            </li>
           ))}
-        </div>
-      </div>
+        </ol>
+      </section>
 
-      <div className="card" style={{ marginBottom: "var(--space-4)" }}>
-        <div className="card-kicker" style={{ marginBottom: "var(--space-3)" }}>Barang</div>
-        <div style={{ overflowX: "auto" }}>
-          <table className="table">
-            <thead>
-              <tr>
-                <th>No</th><th>Barang</th><th>Satuan</th><th style={right}>Vol</th>
-                <th style={right}>Harga MBP</th><th style={right}>Jumlah MBP</th>
-                <th style={right}>Harga penawaran</th><th style={right}>Jumlah penawaran</th>
-              </tr>
-            </thead>
-            <tbody>
-              {mbp.items.map((it, k) => (
-                <tr key={it.id}>
-                  <td>{k + 1}</td>
-                  <td>{it.desc}{it.spec ? <div className="text-muted" style={{ fontSize: 12 }}>{it.spec}</div> : null}</td>
-                  <td className="text-muted">{it.unit || "—"}</td>
-                  <td style={right}>{it.qty}</td>
-                  <td style={right}>{formatRp(it.cost ?? 0)}</td>
-                  <td style={right}>{formatRp((it.cost ?? 0) * it.qty)}</td>
-                  <td style={right}>{acc || mbp.priceDraftAt ? formatRp(it.price ?? 0) : "—"}</td>
-                  <td style={right}>{acc || mbp.priceDraftAt ? formatRp((it.price ?? 0) * it.qty) : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {!mbp.isDraft && <MbpDecisionBanner mbp={row} />}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "var(--space-4)" }}>
-        <div className="card">
-          <div className="card-kicker" style={{ marginBottom: "var(--space-3)" }}>Rincian MBP</div>
-          <SumRow label="Total barang" value={cost.total} />
-          {cost.lines.map((x, j) => <SumRow key={j} label={extraCostLabel(x)} value={x.amount} />)}
-          <SumRow label="Grand Total MBP" value={cost.grand} strong />
+      <div className="mbpd-kpis">
+        <div className="mbpd-kpi">
+          <div className="mbpd-kicker">Grand total MBP</div>
+          <div className="mbpd-kpi-value">{formatRp(cost.grand)}</div>
+          <div className="mbpd-kpi-note">Modal: {mbp.items.length} barang{cost.lines.length ? ` + ${cost.lines.length} biaya tambahan` : ""}</div>
         </div>
-        <div className="card">
-          <div className="card-kicker" style={{ marginBottom: "var(--space-3)" }}>Rincian penawaran</div>
-          {acc || mbp.priceDraftAt ? (
-            <>
-              <SumRow label="Subtotal" value={pen.total} />
-              {pen.lines.map((x, j) => <SumRow key={j} label={extraCostLabel(x)} value={x.amount} />)}
-              <SumRow label="Harga sebelum diskon" value={pen.beforeDiscount} />
-              <SumRow label="Diskon" value={-pen.discount} />
-              <SumRow label="Harga setelah diskon" value={pen.afterDiscount} />
-              {mbp.withPpn && <SumRow label={`PPN ${mbp.ppnPercent}%`} value={pen.tax} />}
-              <SumRow label="Total penawaran" value={pen.grand} strong />
-              <div style={{ borderTop: "1px solid var(--color-border)", marginTop: "var(--space-2)", paddingTop: "var(--space-2)" }}>
-                <SumRow label={`${laba < 0 ? "Rugi" : "Laba"} (setelah diskon, sebelum PPN)`} value={laba} strong danger={laba < 0} />
-                {!acc && <p className="text-muted" style={{ fontSize: 12, margin: "var(--space-1) 0 0" }}>Masih draft — belum di-ACC.</p>}
-              </div>
-            </>
+        <div className="mbpd-kpi">
+          <div className="mbpd-kicker">Total penawaran</div>
+          <div className="mbpd-kpi-value">{priced ? formatRp(pen.grand) : "—"}</div>
+          <div className="mbpd-kpi-note">
+            {priced
+              ? [mbp.withPpn ? `Termasuk PPN ${mbp.ppnPercent}%` : "Tanpa PPN", pen.discount ? `diskon ${formatRp(pen.discount)}` : null].filter(Boolean).join(" · ")
+              : "Harga penawaran belum dicek"}
+          </div>
+        </div>
+        <div className="mbpd-kpi" data-tone="dark">
+          <div className="mbpd-kicker">{priced && laba < 0 ? "Rugi" : "Laba"}</div>
+          {priced ? (
+            <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+              <div className="mbpd-kpi-value" style={laba < 0 ? { color: "oklch(80% 0.12 25)" } : undefined}>{formatRp(laba)}</div>
+              <span className="mbpd-margin" data-loss={laba < 0 ? "" : undefined}>{margin.toLocaleString("id-ID", { maximumFractionDigits: 1 })}%</span>
+            </div>
           ) : (
-            <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>Harga penawaran belum dicek.</p>
+            <div className="mbpd-kpi-value">—</div>
           )}
+          <div className="mbpd-kpi-note">{priced ? (acc ? "Setelah diskon, sebelum PPN" : "Masih draft — belum di-ACC") : "Muncul setelah harga dicek"}</div>
         </div>
+      </div>
+
+      <div className="mbpd-body">
+        <div className="mbpd-main">
+          <section className="mbpd-card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap", marginBottom: "var(--space-4)" }}>
+              <h2 className="mbpd-h2" style={{ margin: 0 }}>Barang</h2>
+              <div className="mbpd-legend">
+                <span><i style={{ background: "#f1eee9" }} />Harga MBP (modal)</span>
+                <span><i style={{ background: "var(--color-accent-100)", border: "1px solid var(--color-accent-200)" }} />Harga penawaran</span>
+              </div>
+            </div>
+            <table className="table mbpd-table">
+              <thead>
+                <tr>
+                  <th scope="col">No</th>
+                  <th scope="col">Barang</th>
+                  <th scope="col">Satuan</th>
+                  <th scope="col" className="num">Vol</th>
+                  <th scope="col" className="num col-mbp">Harga MBP</th>
+                  <th scope="col" className="num col-mbp">Jumlah MBP</th>
+                  <th scope="col" className="num col-pen">Harga penawaran</th>
+                  <th scope="col" className="num col-pen">Jumlah penawaran</th>
+                </tr>
+              </thead>
+              <tbody>
+                {mbp.items.map((it, k) => (
+                  <tr key={it.id}>
+                    <td className="text-muted">{k + 1}</td>
+                    <td style={{ whiteSpace: "normal", minWidth: 200 }}>
+                      <div style={{ fontWeight: 500 }}>{it.desc}</div>
+                      {it.spec ? <div className="text-muted" style={{ fontSize: 12 }}>{it.spec}</div> : null}
+                    </td>
+                    <td className="text-muted">{it.unit || "—"}</td>
+                    <td className="num">{it.qty}</td>
+                    <td className="num col-mbp">{formatRp(it.cost ?? 0)}</td>
+                    <td className="num col-mbp">{formatRp((it.cost ?? 0) * it.qty)}</td>
+                    <td className="num col-pen">{priced ? formatRp(it.price ?? 0) : "—"}</td>
+                    <td className="num col-pen" style={{ fontWeight: 600 }}>{priced ? formatRp((it.price ?? 0) * it.qty) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td />
+                  <td>Total barang</td>
+                  <td />
+                  <td />
+                  <td className="col-mbp" />
+                  <td className="num col-mbp">{formatRp(cost.total)}</td>
+                  <td className="col-pen" />
+                  <td className="num col-pen" style={{ color: "var(--color-accent-800)" }}>{priced ? formatRp(pen.total) : "—"}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </section>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "var(--space-6)" }}>
+            <section className="mbpd-card">
+              <h2 className="mbpd-h2">Rincian MBP</h2>
+              <SumRow label="Total barang" value={cost.total} />
+              {cost.lines.map((x, j) => <SumRow key={j} label={extraCostLabel(x)} value={x.amount} />)}
+              <SumRow label="Grand total MBP" value={cost.grand} strong />
+            </section>
+            <section className="mbpd-card">
+              <h2 className="mbpd-h2">Rincian penawaran</h2>
+              {priced ? (
+                <>
+                  <SumRow label="Subtotal" value={pen.total} />
+                  {pen.lines.map((x, j) => <SumRow key={j} label={extraCostLabel(x)} value={x.amount} />)}
+                  <SumRow label="Harga sebelum diskon" value={pen.beforeDiscount} />
+                  <SumRow label="Diskon" value={-pen.discount} danger={pen.discount > 0} />
+                  <SumRow label="Harga setelah diskon" value={pen.afterDiscount} />
+                  {mbp.withPpn && <SumRow label={`PPN ${mbp.ppnPercent}%`} value={pen.tax} />}
+                  <SumRow label="Total penawaran" value={pen.grand} strong accent />
+                  {!acc && <p className="text-muted" style={{ fontSize: 12, margin: "var(--space-2) 0 0" }}>Masih draft — belum di-ACC.</p>}
+                </>
+              ) : (
+                <p className="text-muted" style={{ fontSize: 14, margin: 0 }}>Harga penawaran belum dicek.</p>
+              )}
+            </section>
+          </div>
+        </div>
+
+        <aside className="mbpd-side">
+          <section className="mbpd-card">
+            <h2 className="mbpd-h2">Informasi</h2>
+            <dl className="mbpd-info">
+              <Info label="No. penawaran">{mbp.isDraft ? "— (draft MBP, belum bernomor)" : mbp.mbpNo}</Info>
+              <Info label="Klien">{clientName}</Info>
+              <Info label="Pekerjaan">{mbp.jobTitle || "—"}</Info>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 14 }}>
+                <Info label="Tanggal">{fmtDate(mbp.date)}</Info>
+                <Info label="Status">{mbp.isDraft ? "Draft MBP" : STATUS_LABEL[mbp.status] ?? mbp.status}</Info>
+              </div>
+              <Info label="Perusahaan (kop)">{mbp.companyKey ? companyOf(mbp.companyKey).name : "Belum dipilih"}</Info>
+              <Info label="Penanda tangan">{mbp.signerName || "—"}</Info>
+            </dl>
+          </section>
+          <section className="mbpd-card">
+            <h2 className="mbpd-h2">Dari request</h2>
+            {reqNos.length ? (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                {reqNos.map((n) => <span key={n} className="mbpd-chip">{n}</span>)}
+              </div>
+            ) : (
+              <p className="text-muted" style={{ fontSize: 14, margin: 0 }}>Tidak dari request.</p>
+            )}
+          </section>
+        </aside>
       </div>
     </div>
   );
 }
 
-function SumRow({ label, value, strong, danger }: { label: string; value: number; strong?: boolean; danger?: boolean }) {
+function Info({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div style={{ display: "flex", justifyContent: "space-between", gap: "var(--space-3)", fontSize: 14, padding: "3px 0", fontWeight: strong ? 600 : undefined, color: danger ? "var(--color-danger)" : undefined }}>
+    <div>
+      <dt className="mbpd-kicker">{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+function SumRow({ label, value, strong, danger, accent }: { label: string; value: number; strong?: boolean; danger?: boolean; accent?: boolean }) {
+  return (
+    <div className="mbpd-sum" data-strong={strong ? "" : undefined}>
       <span>{label}</span>
-      <span>{formatRp(value)}</span>
+      <span style={{ color: danger ? "var(--color-danger-800)" : accent ? "var(--color-accent-800)" : undefined }}>{formatRp(value)}</span>
     </div>
   );
 }
