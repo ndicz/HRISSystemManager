@@ -1,0 +1,1 @@
+ALTER TABLE "Mbp" ADD COLUMN "priceDraftAt" TIMESTAMP(3);

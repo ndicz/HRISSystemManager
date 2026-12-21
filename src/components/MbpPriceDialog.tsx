@@ -17,7 +17,7 @@ type Item = { id?: string; desc: string; unit?: string | null; qty: number; cost
 // harga MBP — if it's fine, just ACC it as is; if not, change the prices
 // (and the biaya lain-lain / pajak / diskon) that need changing, then ACC.
 export function MbpPriceDialog({ mbp, onSuccess }: {
-  mbp: Omit<MbpDoc, "items"> & { id: string; mbpNo: string; items: Item[]; priceAccAt?: Date | null; companyKey?: string | null }; onSuccess?: () => void;
+  mbp: Omit<MbpDoc, "items"> & { id: string; mbpNo: string; items: Item[]; priceAccAt?: Date | null; priceDraftAt?: Date | null; companyKey?: string | null }; onSuccess?: () => void;
 }) {
   const { id: mbpId, mbpNo, items } = mbp;
   const router = useRouter();
@@ -35,6 +35,8 @@ export function MbpPriceDialog({ mbp, onSuccess }: {
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const acc = !!mbp.priceAccAt;
+  // the company is fixed once ACC'd; a draft's choice can still change
+  const companyLocked = acc && !!mbp.companyKey;
 
   function openDialog() {
     setPrices(items.map((i) => i.price || i.cost));
@@ -56,6 +58,8 @@ export function MbpPriceDialog({ mbp, onSuccess }: {
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
+    const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    if (submitter?.name) fd.set(submitter.name, submitter.value);
     setError("");
     start(async () => {
       try {
@@ -79,7 +83,7 @@ export function MbpPriceDialog({ mbp, onSuccess }: {
 
   return (
     <>
-      <button type="button" className={acc ? "btn btn-ghost" : "btn btn-primary"} onClick={openDialog}>{acc ? "Ubah harga" : "Cek & ACC harga"}</button>
+      <button type="button" className={acc ? "btn btn-ghost" : "btn btn-primary"} onClick={openDialog}>{acc ? "Ubah harga" : mbp.priceDraftAt ? "Lanjutkan cek harga" : "Cek & ACC harga"}</button>
       {open && (
         <div className="dialog-backdrop" onClick={() => setOpen(false)}>
           <div className="dialog" style={{ width: "min(900px, 96vw)", maxHeight: "92vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
@@ -87,7 +91,7 @@ export function MbpPriceDialog({ mbp, onSuccess }: {
             <form onSubmit={submit} style={{ display: "grid", gap: "var(--space-3)" }}>
               <div className="field" style={{ marginBottom: 0 }}>
                 <label htmlFor={`co-${mbpId}`}>Penawaran atas nama perusahaan</label>
-                {mbp.companyKey ? (
+                {companyLocked ? (
                   // chosen at the first ACC; fixed afterwards
                   <div className="input" style={{ display: "flex", alignItems: "center", opacity: 0.75 }}>{companyOf(mbp.companyKey).name}</div>
                 ) : (
@@ -96,7 +100,7 @@ export function MbpPriceDialog({ mbp, onSuccess }: {
                     {COMPANY_KEYS.map((k) => <option key={k} value={k}>{COMPANIES[k].name}</option>)}
                   </select>
                 )}
-                {!mbp.companyKey && <p style={{ fontSize: 11, margin: "var(--space-1) 0 0" }} className="text-muted">Dipilih sekali saat ACC pertama — setelah itu tidak bisa diganti.</p>}
+                {!companyLocked && <p style={{ fontSize: 11, margin: "var(--space-1) 0 0" }} className="text-muted">Dipilih sekali saat ACC pertama — setelah itu tidak bisa diganti.</p>}
               </div>
               <p style={{ fontSize: 13, margin: 0 }} className="text-muted">
                 Harga penawaran awalnya sama dengan harga MBP. Kalau sudah OK, langsung ACC. Kalau belum, ubah harganya dulu.
@@ -159,7 +163,11 @@ export function MbpPriceDialog({ mbp, onSuccess }: {
               {error && <p style={{ color: "var(--color-danger)", fontSize: 13, margin: 0 }}>{error}</p>}
               <div className="dialog-actions">
                 <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)}>Batal</button>
-                <button type="submit" className="btn btn-primary" disabled={pending}>{pending ? "Menyimpan…" : "ACC harga"}</button>
+                {!acc && (
+                  // a draft needs nothing filled in yet, so skip the required checks
+                  <button type="submit" name="intent" value="draft" formNoValidate className="btn btn-secondary" disabled={pending}>Simpan draft</button>
+                )}
+                <button type="submit" name="intent" value="acc" className="btn btn-primary" disabled={pending}>{pending ? "Menyimpan…" : "ACC harga"}</button>
               </div>
             </form>
           </div>

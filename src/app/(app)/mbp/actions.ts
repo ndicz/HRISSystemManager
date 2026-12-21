@@ -503,6 +503,7 @@ export async function fetchMbps() {
     discountKind: m.discountKind,
     discountValue: m.discountValue,
     priceAccAt: m.priceAccAt,
+    priceDraftAt: m.priceDraftAt,
     companyKey: m.companyKey,
     isDraft: m.isDraft,
     reqNo: m.reqNo,
@@ -524,12 +525,17 @@ export async function accMbpPrices(id: string, formData: FormData) {
   if (mbp.status === "dibatalkan" || mbp.invoiceBjId) {
     throw new UserError("Penawaran yang sudah dibatalkan/dikonversi jadi invoice tidak bisa diubah.");
   }
+  // "Simpan draft" (intent=draft) keeps the figures without ACC'ing —
+  // only offered before the first ACC, so an ACC'd penawaran never falls back
+  const asDraft = formData.get("intent") === "draft";
+  if (asDraft && mbp.priceAccAt) throw new UserError("Penawaran ini sudah di-ACC — simpan perubahan dengan ACC harga.");
   // the company is chosen once, at the first ACC, and fixed afterwards
-  let companyKey = mbp.companyKey;
+  // (a draft may hold a choice, still changeable until the ACC)
+  let companyKey = mbp.priceAccAt ? mbp.companyKey : null;
   if (!companyKey) {
     const picked = String(formData.get("companyKey") ?? "");
-    if (!(COMPANY_KEYS as string[]).includes(picked)) throw new UserError("Pilih perusahaan untuk kop surat penawaran.");
-    companyKey = picked;
+    if ((COMPANY_KEYS as string[]).includes(picked)) companyKey = picked;
+    else if (!asDraft) throw new UserError("Pilih perusahaan untuk kop surat penawaran.");
   }
   const prices: { itemId: string; price: number }[] = [];
   for (let k = 1; formData.has(`itemId${k}`); k++) {
@@ -543,7 +549,7 @@ export async function accMbpPrices(id: string, formData: FormData) {
     db.mbp.update({
       where: { id },
       data: {
-        priceAccAt: new Date(),
+        ...(asDraft ? { priceDraftAt: new Date() } : { priceAccAt: new Date() }),
         companyKey,
         withPpn: formData.get("withPpn") === "on",
         ppnPercent: Math.max(0, parseInt(String(formData.get("ppnPercent") ?? "11"), 10) || 0),
@@ -557,7 +563,7 @@ export async function accMbpPrices(id: string, formData: FormData) {
     }),
   ]);
   await db.auditLog.create({
-    data: { userId: session.user.id, action: "mbp.acc", entity: "Mbp", entityId: id, detail: mbp.mbpNo },
+    data: { userId: session.user.id, action: asDraft ? "mbp.acc_draft" : "mbp.acc", entity: "Mbp", entityId: id, detail: mbp.mbpNo },
   });
   revalidatePath("/mbp");
 }
