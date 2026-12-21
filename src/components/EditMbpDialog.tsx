@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { updateMbp } from "@/app/(app)/mbp/actions";
 import { findOrCreateClientByName } from "@/app/(app)/klien/actions";
-import { parseExtraCosts } from "@/lib/mbpValue";
+import { parseExtraCosts, discountOf } from "@/lib/mbpValue";
 import { MbpCostSection, keyedExtras, type MbpExtraRow } from "@/components/MbpCostSection";
 import { MbpItemRows, type MbpItemRow } from "@/components/MbpItemRows";
 import { ClientCombobox, type ClientOption } from "@/components/ClientCombobox";
@@ -35,6 +35,8 @@ export type EditableMbp = {
   ongkir?: number;
   dllPercent?: number;
   extraCosts?: unknown;
+  discountKind?: string;
+  discountValue?: number;
   reqNo?: string | null;
 };
 
@@ -81,6 +83,7 @@ export function EditMbpDialog({ mbp, clients, siteNames, pendingRequests, onSucc
   ]));
   const [withPpn, setWithPpn] = useState(mbp.withPpn);
   const [ppnPercent, setPpnPercent] = useState(mbp.ppnPercent);
+  const [discount, setDiscount] = useState(() => discountOf(mbp.discountKind, mbp.discountValue));
 
   function updateRow(rowId: number, patch: Partial<ItemRow>) {
     setRows((prev) => prev.map((r) => (r.rowId === rowId ? { ...r, ...patch } : r)));
@@ -165,6 +168,7 @@ export function EditMbpDialog({ mbp, clients, siteNames, pendingRequests, onSucc
                 extras={extras} setExtras={setExtras}
                 withPpn={withPpn} setWithPpn={setWithPpn}
                 ppnPercent={ppnPercent} setPpnPercent={setPpnPercent}
+                discount={discount} setDiscount={setDiscount}
               />
 
               <div className="field">
