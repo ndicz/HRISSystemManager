@@ -5,7 +5,8 @@ import { randomUUID } from "node:crypto";
 import { UserError } from "@/lib/userError";
 import { db } from "@/lib/db";
 import { requireAccess } from "@/lib/authz";
-import { MBP_OFFICE_DENY } from "@/lib/rbac";
+import { MBP_OFFICE_DENY, MBP_SIDE_DENY, PENAWARAN_SIDE_DENY, mbpSideOf } from "@/lib/rbac";
+import { hidePenawaranPrices } from "@/lib/mbpAccess";
 import { revalidatePath } from "next/cache";
 import { nextMbpNo, nextInvoiceBjNo, nextRequestNo, retryOnDuplicateNumber } from "@/lib/docNumber";
 import { mbpRequestVisibleTo } from "@/lib/mbpValue";
@@ -110,7 +111,7 @@ export async function addMbpRequest(formData: FormData) {
 }
 
 export async function decideMbpRequest(id: string, decision: "disetujui" | "ditolak", note?: string) {
-  const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
+  const session = await requireAccess("/mbp", { denyRoles: MBP_SIDE_DENY });
 
   const request = await db.mbpRequest.findUnique({ where: { id } });
   if (!request) return;
@@ -130,7 +131,7 @@ export async function decideMbpRequest(id: string, decision: "disetujui" | "dito
 
 // Tolak a whole request form at once (every still-waiting item in it).
 export async function rejectMbpRequests(ids: string[], note?: string) {
-  const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
+  const session = await requireAccess("/mbp", { denyRoles: MBP_SIDE_DENY });
   if (ids.length === 0) return;
   const res = await db.mbpRequest.updateMany({
     where: { id: { in: ids }, status: "menunggu" },
@@ -197,7 +198,7 @@ function parseExtraCostLines(formData: FormData) {
 // are ACC'd and consumed. "draftId" continues an existing draft — saving
 // it again, or turning it into the real MBP (same record, now numbered).
 export async function createMbp(formData: FormData) {
-  const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
+  const session = await requireAccess("/mbp", { denyRoles: MBP_SIDE_DENY });
   const asDraft = formData.get("intent") === "draft";
   const draftId = String(formData.get("draftId") ?? "").trim() || null;
 
@@ -205,7 +206,9 @@ export async function createMbp(formData: FormData) {
   const clientNameManual = String(formData.get("clientNameManual") ?? "").trim() || null;
   if (!clientId && !clientNameManual && !asDraft) throw new UserError("Klien wajib dipilih atau diisi manual.");
 
-  const items = parseMbpItems(formData);
+  // The MBP side never sets (or sees) the selling price — that is set by
+  // Marketing at "Cek & ACC harga".
+  const items = parseMbpItems(formData).map((it) => (mbpSideOf(session.user.role) === "mbp" ? { ...it, price: 0 } : it));
   if (items.length === 0) throw new UserError("Minimal 1 item wajib diisi.");
 
   if (draftId) {
@@ -266,7 +269,7 @@ export async function createMbp(formData: FormData) {
 }
 
 export async function deleteMbpDraft(id: string) {
-  const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
+  const session = await requireAccess("/mbp", { denyRoles: MBP_SIDE_DENY });
   const d = await db.mbp.findUnique({ where: { id }, select: { isDraft: true, mbpNo: true } });
   if (!d?.isDraft) throw new UserError("Hanya draft MBP yang bisa dihapus.");
   await db.$transaction([
@@ -286,7 +289,7 @@ const MBP_STATUS_CHANGED = "Status MBP ini sudah berubah (mungkin baru diproses 
 // Kas; the only downstream side effect happens later, in
 // convertMbpToInvoice, once the client has actually said yes.
 export async function advanceMbpStatus(id: string, fromStatus: string) {
-  const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
+  const session = await requireAccess("/mbp", { denyRoles: PENAWARAN_SIDE_DENY });
 
   const mbp = await db.mbp.findUnique({ where: { id } });
   if (!mbp) return;
@@ -312,7 +315,7 @@ export async function advanceMbpStatus(id: string, fromStatus: string) {
 // terkirim — there's no separate "sent" step in the UI any more). Making it
 // an invoice is a separate, optional click afterwards.
 export async function markMbpWon(id: string) {
-  const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
+  const session = await requireAccess("/mbp", { denyRoles: PENAWARAN_SIDE_DENY });
   const mbp = await db.mbp.findUnique({ where: { id }, select: { priceAccAt: true } });
   if (mbp && !mbp.priceAccAt) throw new UserError("Harga penawaran belum di-ACC.");
   const moved = await db.mbp.updateMany({ where: { id, status: { in: ["draft", "terkirim"] } }, data: { status: "disetujui_klien" } });
@@ -324,7 +327,7 @@ export async function markMbpWon(id: string) {
 }
 
 export async function rejectMbpByClient(id: string) {
-  const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
+  const session = await requireAccess("/mbp", { denyRoles: PENAWARAN_SIDE_DENY });
 
   const mbp = await db.mbp.findUnique({ where: { id } });
   if (!mbp) return;
@@ -351,7 +354,7 @@ export async function rejectMbpByClient(id: string) {
 }
 
 export async function cancelMbp(id: string) {
-  const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
+  const session = await requireAccess("/mbp", { denyRoles: PENAWARAN_SIDE_DENY });
 
   const mbp = await db.mbp.findUnique({ where: { id } });
   if (!mbp) return;
@@ -380,7 +383,7 @@ export async function cancelMbp(id: string) {
 // linked to a manual client name (no real Client record yet), resolves/
 // creates one via findOrCreateClientByName — reused as-is, not duplicated.
 export async function convertMbpToInvoice(id: string) {
-  const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
+  const session = await requireAccess("/mbp", { denyRoles: PENAWARAN_SIDE_DENY });
 
   const mbp = await db.mbp.findUnique({ where: { id }, include: { items: true } });
   if (!mbp) throw new UserError("MBP tidak ditemukan.");
@@ -443,6 +446,8 @@ export async function convertMbpToInvoice(id: string) {
 export async function fetchMbpRequests() {
   const session = await requireAccess("/mbp");
 
+  // Marketing works from the numbered MBPs only, never the requests
+  if (mbpSideOf(session.user.role) === "penawaran") return [];
   const isEmployee = session.user.role === "EMPLOYEE";
   // someone's unsubmitted draft is only ever visible to that person
   const where = isEmployee ? { createdById: session.user.id } : mbpRequestVisibleTo(session.user.id);
@@ -483,10 +488,12 @@ export async function saveMbpValues(mbpId: string, formData: FormData) {
 }
 
 export async function fetchMbps() {
-  await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
+  const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
+  const side = mbpSideOf(session.user.role);
 
-  const mbpsRaw = await db.mbp.findMany({ include: { items: true, client: true }, orderBy: { createdAt: "desc" } });
-  return mbpsRaw.map((m) => ({
+  // a draft MBP is still the MBP side's work — Marketing sees it once numbered
+  const mbpsRaw = await db.mbp.findMany({ where: side === "penawaran" ? { isDraft: false } : undefined, include: { items: true, client: true }, orderBy: { createdAt: "desc" } });
+  const rows = mbpsRaw.map((m) => ({
     id: m.id,
     mbpNo: m.mbpNo,
     clientId: m.clientId,
@@ -511,6 +518,7 @@ export async function fetchMbps() {
     invoiceBjId: m.invoiceBjId,
     items: m.items,
   }));
+  return side === "mbp" ? rows.map(hidePenawaranPrices) : rows;
 }
 
 // Penawaran stage — "Cek & ACC harga", the one place a created MBP is
@@ -519,7 +527,7 @@ export async function fetchMbps() {
 // lain-lain lines, pajak and diskon. Saving ACCs it — only then can the
 // penawaran be printed or marked berhasil.
 export async function accMbpPrices(id: string, formData: FormData) {
-  const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
+  const session = await requireAccess("/mbp", { denyRoles: PENAWARAN_SIDE_DENY });
   const mbp = await db.mbp.findUnique({ where: { id } });
   if (!mbp) throw new UserError("MBP tidak ditemukan.");
   if (mbp.status === "dibatalkan" || mbp.invoiceBjId) {

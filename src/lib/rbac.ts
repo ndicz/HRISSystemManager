@@ -22,7 +22,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/penggajian", label: "Penggajian", roles: ["ADMIN", "HR", "FINANCE"], group: "Keuangan" },
   { href: "/kas", label: "Pengeluaran & Kas", roles: ["ADMIN", "FINANCE"], group: "Keuangan" },
   { href: "/gudang", label: "Gudang", roles: ["ADMIN", "HR", "FINANCE"], group: "Keuangan" },
-  { href: "/mbp", label: "MBP", roles: ["ADMIN", "FINANCE", "EMPLOYEE"], group: "Keuangan" },
+  { href: "/mbp", label: "MBP", roles: ["ADMIN", "FINANCE", "EMPLOYEE", "MARKETING"], group: "Keuangan" },
   { href: "/klien", label: "Klien & Tagihan", roles: ["ADMIN", "FINANCE"], group: "Keuangan" },
   { href: "/crm", label: "CRM", roles: ["ADMIN", "MARKETING"], group: "Marketing" },
   { href: "/pajak", label: "Laporan Pajak", roles: ["ADMIN", "HR", "FINANCE"], group: "Kepatuhan" },
@@ -52,7 +52,8 @@ const PRINT_SOURCES: { prefix: string; pages: string[]; denyRoles?: Role[] }[] =
   { prefix: "/print/invoice-bj/", pages: ["/klien"] },
   // EMPLOYEE gets /mbp only for their own permintaan barang, never the
   // MBP/penawaran documents themselves.
-  { prefix: "/print/mbp/", pages: ["/mbp"], denyRoles: ["EMPLOYEE"] },
+  // The penawaran carries the selling price — Marketing's side only.
+  { prefix: "/print/mbp/", pages: ["/mbp"], denyRoles: ["EMPLOYEE", "FINANCE", "HR", "SUPERVISOR"] },
   { prefix: "/print/mbp-budget/", pages: ["/mbp"], denyRoles: ["EMPLOYEE"] },
   { prefix: "/print/inventory-request/", pages: ["/gudang"] },
   // The requisition form is also open to EMPLOYEE (their own requests only —
@@ -63,6 +64,21 @@ const PRINT_SOURCES: { prefix: string; pages: string[]; denyRoles?: Role[] }[] =
 // The office side of /mbp (MBP/penawaran, approving requests) — EMPLOYEE
 // logins share the route but only for submitting their own requests.
 export const MBP_OFFICE_DENY: Role[] = ["EMPLOYEE"];
+
+// MBP and penawaran are two people's jobs. The MBP side (Admin MBP, normally
+// FINANCE) handles the incoming requests and builds the MBP from their cost;
+// it never sees the selling price. The penawaran side (MARKETING) sets the
+// selling price, prints the penawaran and records the client's answer.
+// ADMIN does both, and is the only one who sees the overall rugi laba.
+export type MbpSide = "all" | "mbp" | "penawaran";
+export function mbpSideOf(role: string): MbpSide {
+  if (role === "ADMIN") return "all";
+  if (role === "MARKETING") return "penawaran";
+  return "mbp";
+}
+// Actions of one side: denied to EMPLOYEE and to the other side.
+export const MBP_SIDE_DENY: Role[] = ["EMPLOYEE", "MARKETING"];
+export const PENAWARAN_SIDE_DENY: Role[] = ["EMPLOYEE", "FINANCE", "HR", "SUPERVISOR"];
 
 // EMPLOYEE (field-request-only, see /mbp's restricted view) and MARKETING
 // (CRM-only) are single-module logins — they deliberately don't get the

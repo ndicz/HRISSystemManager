@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { requireAccess } from "@/lib/authz";
-import { MBP_OFFICE_DENY } from "@/lib/rbac";
+import { MBP_OFFICE_DENY, mbpSideOf } from "@/lib/rbac";
 import { mbpBudgetOf, penawaranBudgetOf } from "@/lib/mbpValue";
 
 // same wording as the Penawaran table
@@ -27,13 +27,18 @@ function parseDay(s: string | null, endOfDay: boolean): Date | undefined {
 }
 
 export async function GET(request: Request) {
+  let role: string;
   try {
-    await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
+    role = (await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY })).user.role;
   } catch {
     return new Response("Akun Anda tidak punya akses.", { status: 403 });
   }
   const url = new URL(request.url);
   const type = url.searchParams.get("type") === "request" ? "request" : "penawaran";
+  // the overall rugi laba is for ADMIN only; the request list is the MBP side's
+  if (type === "penawaran" ? role !== "ADMIN" : mbpSideOf(role) === "penawaran") {
+    return new Response("Akun Anda tidak punya akses.", { status: 403 });
+  }
   const fromS = url.searchParams.get("from");
   const toS = url.searchParams.get("to");
   const from = parseDay(fromS, false);

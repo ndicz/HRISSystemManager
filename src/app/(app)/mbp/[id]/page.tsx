@@ -6,6 +6,8 @@ import { formatRp } from "@/lib/payroll";
 import { mbpBudgetOf, penawaranBudgetOf, extraCostLabel } from "@/lib/mbpValue";
 import { companyOf } from "@/lib/companies";
 import { MbpToolActions, MbpDecisionBanner, MbpDraftActions } from "@/components/MbpDetailActions";
+import { mbpSideOf, hidePenawaranPrices } from "@/lib/mbpAccess";
+import { canAccess } from "@/lib/rbac";
 
 const STATUS_LABEL: Record<string, string> = {
   draft: "Belum dikirim", terkirim: "Terkirim", disetujui_klien: "Berhasil", ditolak_klien: "Gagal", dibatalkan: "Dibatalkan",
@@ -29,23 +31,33 @@ export default async function MbpDetailPage({ params, searchParams }: { params: 
   const fromPenawaran = (await searchParams).from === "penawaran";
   const mbp = await db.mbp.findUnique({
     where: { id },
-    include: { client: true, items: { orderBy: { id: "asc" } }, requests: { select: { reqNo: true } } },
+    include: { client: true, items: { orderBy: { id: "asc" } }, requests: { select: { reqNo: true } }, invoiceBj: { select: { invoiceNo: true, status: true } } },
   });
   if (!mbp) notFound();
+  // MBP and penawaran are two people's jobs: Admin MBP (side "mbp") never
+  // gets the selling price, Marketing (side "penawaran") never a draft MBP.
+  const side = mbpSideOf(session.user.role);
+  if (side === "penawaran" && mbp.isDraft) notFound();
+  const showPen = side !== "mbp";
+  const canSeeInvoices = canAccess(session.user.role, "/klien", session.user.pageAccess);
 
   const cost = mbpBudgetOf(mbp);
   const pen = penawaranBudgetOf(mbp);
   const acc = !!mbp.priceAccAt;
-  const priced = acc || !!mbp.priceDraftAt;
+  const priced = showPen && (acc || !!mbp.priceDraftAt);
   const laba = pen.afterDiscount - cost.grand;
   const margin = pen.afterDiscount > 0 ? (laba / pen.afterDiscount) * 100 : 0;
   const reqNos = [...new Set(mbp.requests.map((r) => r.reqNo).filter(Boolean))];
   const clientName = mbp.client?.name ?? mbp.clientNameManual ?? "—";
-  const row = {
-    ...mbp,
+  const { invoiceBj, ...doc } = mbp;
+  const fullRow = {
+    ...doc,
     clientName: mbp.client?.name ?? mbp.clientNameManual ?? "-",
     items: mbp.items.map((i) => ({ ...i, price: i.price ?? 0, cost: i.cost ?? 0 })),
   };
+  // only what this person may see is handed to the client components
+  const row = showPen ? fullRow : hidePenawaranPrices(fullRow);
+  const paid = invoiceBj?.status === "lunas";
   const [clients, sites] = mbp.isDraft
     ? await Promise.all([
       db.client.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
@@ -66,9 +78,12 @@ export default async function MbpDetailPage({ params, searchParams }: { params: 
       : mbp.status === "ditolak_klien" ? { title: "Hasil klien", note: "Gagal", state: "failed" }
         : mbp.status === "dibatalkan" ? { title: "Hasil klien", note: "Dibatalkan", state: "failed" }
           : { title: "Hasil klien", note: acc && open && !mbp.isDraft ? "Menunggu jawaban" : "Setelah harga di-ACC", state: acc && open && !mbp.isDraft ? "current" : "todo" },
-    mbp.invoiceBjId ? { title: "Jadi invoice", note: "Selesai", state: "done" }
-      : mbp.status === "disetujui_klien" ? { title: "Jadi invoice", note: "Siap dikonversi", state: "current" }
-        : { title: "Jadi invoice", note: "Setelah berhasil", state: "todo" },
+    mbp.invoiceBjId ? { title: "Invoice dikirim", note: invoiceBj?.invoiceNo ?? "", state: "done" }
+      : mbp.status === "disetujui_klien" ? { title: "Invoice dikirim", note: "Siap dijadikan invoice", state: "current" }
+        : { title: "Invoice dikirim", note: "Setelah berhasil", state: "todo" },
+    paid ? { title: "Lunas", note: "Pembayaran dikonfirmasi", state: "done" }
+      : mbp.invoiceBjId ? { title: "Lunas", note: "Belum dibayar", state: "current" }
+        : { title: "Lunas", note: "Dikonfirmasi di Klien & Tagihan", state: "todo" },
   ];
 
   const kind = fromPenawaran ? "penawaran" : "MBP";
@@ -89,7 +104,7 @@ export default async function MbpDetailPage({ params, searchParams }: { params: 
               {mbp.isDraft
                 ? <span className="tag tag-warning tag-dot">Draft MBP</span>
                 : <span className={`tag tag-dot ${STATUS_TAG[mbp.status] ?? "tag-neutral"}`}>{STATUS_LABEL[mbp.status] ?? mbp.status}</span>}
-              {!mbp.isDraft && (acc
+              {!mbp.isDraft && showPen && (acc
                 ? <span className="tag tag-success">Harga ACC · {fmtShort(mbp.priceAccAt)}</span>
                 : mbp.priceDraftAt
                   ? <span className="tag tag-warning">Harga masih draft</span>
@@ -101,7 +116,7 @@ export default async function MbpDetailPage({ params, searchParams }: { params: 
           <div className="mbpd-tools">
             {mbp.isDraft
               ? <MbpDraftActions mbp={row} clients={clients} siteNames={sites.map((x) => x.name)} />
-              : <MbpToolActions mbp={row} />}
+              : <MbpToolActions mbp={row} side={side} />}
           </div>
         </div>
         <ol className="mbpd-steps" aria-label="Tahap penawaran">
@@ -115,7 +130,7 @@ export default async function MbpDetailPage({ params, searchParams }: { params: 
         </ol>
       </section>
 
-      {!mbp.isDraft && <MbpDecisionBanner mbp={row} />}
+      {!mbp.isDraft && showPen && <MbpDecisionBanner mbp={row} invoice={invoiceBj} invoiceHref={canSeeInvoices ? "/klien" : undefined} />}
 
       <div className="mbpd-kpis">
         <div className="mbpd-kpi">
@@ -123,7 +138,7 @@ export default async function MbpDetailPage({ params, searchParams }: { params: 
           <div className="mbpd-kpi-value">{formatRp(cost.grand)}</div>
           <div className="mbpd-kpi-note">Modal: {mbp.items.length} barang{cost.lines.length ? ` + ${cost.lines.length} biaya tambahan` : ""}</div>
         </div>
-        <div className="mbpd-kpi">
+        {showPen && <div className="mbpd-kpi">
           <div className="mbpd-kicker">Total penawaran</div>
           <div className="mbpd-kpi-value">{priced ? formatRp(pen.grand) : "—"}</div>
           <div className="mbpd-kpi-note">
@@ -131,8 +146,8 @@ export default async function MbpDetailPage({ params, searchParams }: { params: 
               ? [mbp.withPpn ? `Termasuk PPN ${mbp.ppnPercent}%` : "Tanpa PPN", pen.discount ? `diskon ${formatRp(pen.discount)}` : null].filter(Boolean).join(" · ")
               : "Harga penawaran belum dicek"}
           </div>
-        </div>
-        <div className="mbpd-kpi" data-tone="dark">
+        </div>}
+        {showPen && <div className="mbpd-kpi" data-tone="dark">
           <div className="mbpd-kicker">{priced && laba < 0 ? "Rugi" : "Laba"}</div>
           {priced ? (
             <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
@@ -143,7 +158,7 @@ export default async function MbpDetailPage({ params, searchParams }: { params: 
             <div className="mbpd-kpi-value">—</div>
           )}
           <div className="mbpd-kpi-note">{priced ? (acc ? "Setelah diskon, sebelum PPN" : "Masih draft — belum di-ACC") : "Muncul setelah harga dicek"}</div>
-        </div>
+        </div>}
       </div>
 
       <div className="mbpd-body">
@@ -151,10 +166,10 @@ export default async function MbpDetailPage({ params, searchParams }: { params: 
           <section className="mbpd-card">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap", marginBottom: "var(--space-4)" }}>
               <h2 className="mbpd-h2" style={{ margin: 0 }}>Barang</h2>
-              <div className="mbpd-legend">
+              {showPen && <div className="mbpd-legend">
                 <span><i style={{ background: "#f1eee9" }} />Harga MBP (modal)</span>
                 <span><i style={{ background: "var(--color-accent-100)", border: "1px solid var(--color-accent-200)" }} />Harga penawaran</span>
-              </div>
+              </div>}
             </div>
             <table className="table mbpd-table">
               <thead>
@@ -165,8 +180,8 @@ export default async function MbpDetailPage({ params, searchParams }: { params: 
                   <th scope="col" className="num">Vol</th>
                   <th scope="col" className="num col-mbp">Harga MBP</th>
                   <th scope="col" className="num col-mbp">Jumlah MBP</th>
-                  <th scope="col" className="num col-pen">Harga penawaran</th>
-                  <th scope="col" className="num col-pen">Jumlah penawaran</th>
+                  {showPen && <th scope="col" className="num col-pen">Harga penawaran</th>}
+                  {showPen && <th scope="col" className="num col-pen">Jumlah penawaran</th>}
                 </tr>
               </thead>
               <tbody>
@@ -181,8 +196,8 @@ export default async function MbpDetailPage({ params, searchParams }: { params: 
                     <td className="num">{it.qty}</td>
                     <td className="num col-mbp">{formatRp(it.cost ?? 0)}</td>
                     <td className="num col-mbp">{formatRp((it.cost ?? 0) * it.qty)}</td>
-                    <td className="num col-pen">{priced ? formatRp(it.price ?? 0) : "—"}</td>
-                    <td className="num col-pen" style={{ fontWeight: 600 }}>{priced ? formatRp((it.price ?? 0) * it.qty) : "—"}</td>
+                    {showPen && <td className="num col-pen">{priced ? formatRp(it.price ?? 0) : "—"}</td>}
+                    {showPen && <td className="num col-pen" style={{ fontWeight: 600 }}>{priced ? formatRp((it.price ?? 0) * it.qty) : "—"}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -194,8 +209,8 @@ export default async function MbpDetailPage({ params, searchParams }: { params: 
                   <td />
                   <td className="col-mbp" />
                   <td className="num col-mbp">{formatRp(cost.total)}</td>
-                  <td className="col-pen" />
-                  <td className="num col-pen" style={{ color: "var(--color-accent-800)" }}>{priced ? formatRp(pen.total) : "—"}</td>
+                  {showPen && <td className="col-pen" />}
+                  {showPen && <td className="num col-pen" style={{ color: "var(--color-accent-800)" }}>{priced ? formatRp(pen.total) : "—"}</td>}
                 </tr>
               </tfoot>
             </table>
@@ -208,7 +223,7 @@ export default async function MbpDetailPage({ params, searchParams }: { params: 
               {cost.lines.map((x, j) => <SumRow key={j} label={extraCostLabel(x)} value={x.amount} />)}
               <SumRow label="Grand total MBP" value={cost.grand} strong />
             </section>
-            <section className="mbpd-card">
+            {showPen && <section className="mbpd-card">
               <h2 className="mbpd-h2">Rincian penawaran</h2>
               {priced ? (
                 <>
@@ -224,7 +239,7 @@ export default async function MbpDetailPage({ params, searchParams }: { params: 
               ) : (
                 <p className="text-muted" style={{ fontSize: 14, margin: 0 }}>Harga penawaran belum dicek.</p>
               )}
-            </section>
+            </section>}
           </div>
         </div>
 

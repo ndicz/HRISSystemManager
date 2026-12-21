@@ -9,6 +9,8 @@ import { BASE_PATH } from "@/lib/basePath";
 import { MbpPriceDialog } from "@/components/MbpPriceDialog";
 import { formatActionError } from "@/lib/errors";
 import type { MbpRow } from "@/components/MbpTable";
+import type { MbpSide } from "@/lib/rbac";
+import Link from "next/link";
 
 // All changes to a created MBP / penawaran live on its detail page. They are
 // split in two groups: the tools in the header (cek & ACC / ubah harga,
@@ -23,7 +25,9 @@ function PrintIcon() {
   );
 }
 
-export function MbpToolActions({ mbp }: { mbp: MbpRow }) {
+// Admin MBP (side "mbp") only prints the MBP; the penawaran tools are
+// Marketing's (the server actions enforce the same split).
+export function MbpToolActions({ mbp, side }: { mbp: MbpRow; side: MbpSide }) {
   const acc = !!mbp.priceAccAt;
   // Matches updateMbp's own guard server-side — once cancelled or already
   // converted to an invoice, the figures are locked.
@@ -31,20 +35,20 @@ export function MbpToolActions({ mbp }: { mbp: MbpRow }) {
   return (
     <>
       <a className="btn btn-secondary" href={`${BASE_PATH}/print/mbp-budget/${mbp.id}`} target="_blank" rel="noopener noreferrer"><PrintIcon />Cetak MBP</a>
-      {acc ? (
+      {side === "mbp" ? null : acc ? (
         <a className="btn btn-secondary" href={`${BASE_PATH}/print/mbp/${mbp.id}`} target="_blank" rel="noopener noreferrer"><PrintIcon />Cetak penawaran</a>
       ) : (
         <button type="button" className="btn btn-secondary" disabled title="Harga belum di-ACC — klik &quot;Cek & ACC harga&quot; dulu."><PrintIcon />Cetak penawaran</button>
       )}
       {/* no separate Edit — "Cek & ACC harga" is where a created MBP is changed */}
-      {canEdit && <MbpPriceDialog mbp={mbp} />}
+      {canEdit && side !== "mbp" && <MbpPriceDialog mbp={mbp} />}
     </>
   );
 }
 
 type Banner = { tone?: "success" | "danger" | "neutral"; title: string; body: string };
 
-export function MbpDecisionBanner({ mbp }: { mbp: MbpRow }) {
+export function MbpDecisionBanner({ mbp, invoice, invoiceHref }: { mbp: MbpRow; invoice: { invoiceNo: string; status: string } | null; invoiceHref?: string }) {
   const router = useRouter();
   const [wonPending, startWon] = useTransition();
   const [rejPending, startRej] = useTransition();
@@ -70,7 +74,8 @@ export function MbpDecisionBanner({ mbp }: { mbp: MbpRow }) {
   }
 
   let banner: Banner;
-  if (mbp.invoiceBjId) banner = { tone: "success", title: "Sudah jadi invoice", body: "Penawaran ini sudah dikonversi menjadi invoice. Angkanya terkunci." };
+  if (mbp.invoiceBjId && invoice?.status === "lunas") banner = { tone: "success", title: "Selesai, invoice lunas", body: `Pembayaran invoice ${invoice.invoiceNo} sudah dikonfirmasi.` };
+  else if (mbp.invoiceBjId) banner = { title: "Invoice dikirim, belum dibayar", body: `Invoice ${invoice?.invoiceNo ?? ""} menunggu pembayaran klien. Konfirmasi lunas dilakukan di Klien & Tagihan.` };
   else if (canConvert) banner = { tone: "success", title: "Penawaran berhasil", body: "Klien menyetujui penawaran ini. Lanjutkan dengan menjadikannya invoice." };
   else if (mbp.status === "ditolak_klien") banner = { tone: "danger", title: "Penawaran gagal", body: "Klien menolak penawaran ini. Request-nya sudah kembali ke daftar MBP." };
   else if (mbp.status === "dibatalkan") banner = { tone: "neutral", title: "Penawaran dibatalkan", body: "Penawaran ini dibatalkan dan tidak bisa diubah lagi." };
@@ -94,6 +99,9 @@ export function MbpDecisionBanner({ mbp }: { mbp: MbpRow }) {
           <button type="button" className="btn btn-primary" disabled={wonPending || !acc} title={acc ? undefined : "Harga belum di-ACC."} onClick={() => run(() => markMbpWon(mbp.id), startWon, `Tandai penawaran "${mbp.mbpNo}" berhasil?`)}>
             {wonPending ? "Memproses…" : "Berhasil"}
           </button>
+        )}
+        {mbp.invoiceBjId && invoiceHref && (
+          <Link className="btn btn-secondary" href={invoiceHref}>Buka Klien &amp; Tagihan</Link>
         )}
         {canConvert && (
           <button type="button" className="btn btn-primary" disabled={convPending} onClick={() => run(() => convertMbpToInvoice(mbp.id), startConv, "Jadikan invoice?")}>

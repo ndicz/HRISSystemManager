@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { mbpRequestVisibleTo } from "@/lib/mbpValue";
 import { auth } from "@/auth";
 import { MbpPageTabs } from "@/components/MbpPageTabs";
+import { mbpSideOf, hidePenawaranPrices } from "@/lib/mbpAccess";
 import { MyMbpRequestsPanel } from "@/components/MyMbpRequestsPanel";
 import { MbpValueTable, type MbpValueDoc } from "@/components/MbpValueTable";
 import { saveMbpValues } from "@/app/(app)/mbp/actions";
@@ -75,16 +76,20 @@ export default async function MbpPage() {
     );
   }
 
+  // MBP and penawaran are two people's jobs (see mbpSideOf): Admin MBP gets
+  // the requests and the MBPs without selling prices, Marketing gets the
+  // numbered MBPs only.
+  const side = mbpSideOf(session?.user?.role ?? "");
   const [requests, mbpsRaw, items, employees, sites, clients] = await Promise.all([
-    db.mbpRequest.findMany({ where: mbpRequestVisibleTo(session?.user?.id ?? ""), orderBy: { createdAt: "desc" } }),
-    db.mbp.findMany({ include: { items: true, client: true }, orderBy: { createdAt: "desc" } }),
+    side === "penawaran" ? [] : db.mbpRequest.findMany({ where: mbpRequestVisibleTo(session?.user?.id ?? ""), orderBy: { createdAt: "desc" } }),
+    db.mbp.findMany({ where: side === "penawaran" ? { isDraft: false } : undefined, include: { items: true, client: true }, orderBy: { createdAt: "desc" } }),
     db.inventoryItem.findMany({ where: { active: true, purpose: "mbp" }, select: { id: true, name: true, unit: true, price: true }, orderBy: { name: "asc" } }),
     db.employee.findMany({ where: { status: "aktif" }, select: { id: true, name: true, empCode: true }, orderBy: { name: "asc" } }),
     db.site.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
     db.client.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
   const siteNames = sites.map((s) => s.name);
-  const mbps = mbpsRaw.map((m) => ({
+  const rows = mbpsRaw.map((m) => ({
     id: m.id,
     mbpNo: m.mbpNo,
     clientId: m.clientId,
@@ -109,15 +114,22 @@ export default async function MbpPage() {
     invoiceBjId: m.invoiceBjId,
     items: m.items,
   }));
+  const mbps = side === "mbp" ? rows.map(hidePenawaranPrices) : rows;
 
   return (
     <div>
       <div className="page-header" style={{ marginBottom: "var(--space-6)" }}>
-        <h1 style={{ margin: 0 }}>MBP</h1>
-        <p style={{ margin: "var(--space-1) 0 0", opacity: 0.6 }}>Material Budget Plan — permintaan barang lapangan, persetujuan, dan penawaran ke klien</p>
+        <h1 style={{ margin: 0 }}>{side === "penawaran" ? "Penawaran" : "MBP"}</h1>
+        <p style={{ margin: "var(--space-1) 0 0", opacity: 0.6 }}>
+          {side === "penawaran"
+            ? "Tentukan harga jual, cetak penawaran dan catat jawaban klien"
+            : side === "mbp"
+              ? "Material Budget Plan — terima permintaan barang dan susun harga modal"
+              : "Material Budget Plan — permintaan barang lapangan, persetujuan, dan penawaran ke klien"}
+        </p>
       </div>
 
-      <MbpPageTabs requests={requests} mbps={mbps} items={items} employees={employees} siteNames={siteNames} clients={clients} />
+      <MbpPageTabs side={side} requests={requests} mbps={mbps} items={items} employees={employees} siteNames={siteNames} clients={clients} />
     </div>
   );
 }
