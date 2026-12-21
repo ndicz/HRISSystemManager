@@ -22,7 +22,7 @@ function emptyRow(): ItemRow {
 
 
 export function CreateMbpDialog({
-  clients, siteNames, pendingRequests, onSuccess, initialRequestIds, triggerLabel, draft,
+  clients, siteNames, pendingRequests, onSuccess, initialRequestIds, triggerLabel, triggerClassName, draft,
 }: {
   // a saved draft MBP being continued
   draft?: {
@@ -35,6 +35,7 @@ export function CreateMbpDialog({
   // Opened from a request row: that request's items come pre-filled.
   initialRequestIds?: string[];
   triggerLabel?: string;
+  triggerClassName?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -111,7 +112,7 @@ export function CreateMbpDialog({
     <>
       <button
         type="button"
-        className={initialRequestIds || draft ? "btn btn-ghost" : "btn btn-primary"}
+        className={triggerClassName ?? (initialRequestIds || draft ? "btn btn-ghost" : "btn btn-primary")}
         onClick={() => {
           if (draft) {
             setRows(draft.items.length ? draft.items.map((it) => ({

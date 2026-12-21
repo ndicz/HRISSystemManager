@@ -79,10 +79,6 @@ export function MbpRequestForm({
   // markup is office business, decided later at ACC/MBP-building time.
   const hidePrice = !!lockedRequesterName;
   const showCost = !hidePrice;
-  const rowGrid: React.CSSProperties = {
-    display: "grid", gap: 6, alignItems: "center",
-    gridTemplateColumns: `28px minmax(240px,3fr) 80px 72px ${showCost ? "120px " : ""}minmax(140px,1.3fr) 32px`,
-  };
 
   function resetFields() {
     setRows([blankRow(1)]); setNextKey(2); 
@@ -116,78 +112,92 @@ export function MbpRequestForm({
         : <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>+ Permintaan barang</button>}
       {open && (
         <div className="dialog-backdrop" onClick={() => setOpen(false)}>
-          <div className="dialog" style={{ maxWidth: 1040, width: "96vw", maxHeight: "92vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
-            <div className="dialog-title">Form permintaan barang (Requisition){draft ? " — Draft" : ""}</div>
-            <form key={formKey} ref={formRef} onSubmit={(e) => submitForm(e, handleSubmit)} style={{ display: "grid", gap: "var(--space-3)" }}>
+          <div className="dialog flow-dialog" role="dialog" aria-modal="true" aria-labelledby="mbp-req-dialog-title" style={{ width: "min(960px, 100%)" }} onClick={(e) => e.stopPropagation()}>
+            <div className="flow-dialog-head">
+              <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+                <span className="role-pill" data-role="peminta">Langkah 1, oleh peminta</span>
+                <h2 className="flow-dialog-title" id="mbp-req-dialog-title">{draft ? "Lanjutkan permintaan barang" : "Permintaan barang"}</h2>
+                <p className="flow-dialog-sub">Satu form jadi satu nomor request. Admin MBP akan menariknya ke MBP.</p>
+              </div>
+              <button type="button" className="icon-x" aria-label="Tutup" onClick={() => setOpen(false)}>&times;</button>
+            </div>
+            <form key={formKey} ref={formRef} onSubmit={(e) => submitForm(e, handleSubmit)} style={{ display: "flex", flexDirection: "column", gap: 20 }}>
               {draft && <input type="hidden" name="draftKey" value={draft.draftKey} />}
-              <div className="field" style={{ marginBottom: 0 }}>
-                <label htmlFor="mbp-req-title">Nama project</label>
-                <input className="input" id="mbp-req-title" value={siteName} onChange={(e) => setSiteName(e.target.value)} placeholder="mis. RSCK, Panti Rapih, Borromeus" />
-                <input type="hidden" name="projectTitle" value={siteName} />
-                <input type="hidden" name="siteName" value={siteName} />
+              <div className="flow-two">
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label htmlFor="mbp-req-title">Nama project</label>
+                  <input className="input" id="mbp-req-title" value={siteName} onChange={(e) => setSiteName(e.target.value)} placeholder="mis. RSCK, Panti Rapih, Borromeus" />
+                  <input type="hidden" name="projectTitle" value={siteName} />
+                  <input type="hidden" name="siteName" value={siteName} />
+                </div>
+                {lockedRequesterName ? (
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label>Nama peminta</label>
+                    <div className="input" style={{ display: "flex", alignItems: "center", opacity: 0.7 }}>{lockedRequesterName}</div>
+                    <input type="hidden" name="requesterName" value={requesterName} />
+                  </div>
+                ) : (
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 4 }}>
+                      <label htmlFor="mbp-req-requester" style={{ marginBottom: 0 }}>Atas permintaan</label>
+                      {employees.length > 0 && (
+                        <div className="seg" role="radiogroup" aria-label="Cara mengisi peminta">
+                          <label className="seg-opt"><input type="radio" checked={requesterMode === "pilih"} onChange={() => setRequesterMode("pilih")} /> Pilih karyawan</label>
+                          <label className="seg-opt"><input type="radio" checked={requesterMode === "manual"} onChange={() => setRequesterMode("manual")} /> Isi manual</label>
+                        </div>
+                      )}
+                    </div>
+                    {requesterMode === "pilih" ? (
+                      <EmployeeCombobox employees={employees} name="_requesterEmployee" id="mbp-req-requester" value={requesterEmployeeId} onChange={setRequesterEmployeeId} />
+                    ) : (
+                      <input className="input" id="mbp-req-requester" value={requesterManualName} onChange={(e) => setRequesterManualName(e.target.value)} placeholder="Nama pemohon" />
+                    )}
+                    <input type="hidden" name="requesterName" value={requesterName} />
+                  </div>
+                )}
               </div>
 
-              <div className="field" style={{ marginBottom: 0 }}>
-                <label>Barang yang diminta</label>
-                <div className="row-list" ref={listRef}>
-                <div style={{ display: "grid", gap: 6, minWidth: showCost ? 760 : 640 }}>
-                  <div className="row-list-head" style={{ ...rowGrid, fontSize: 11 }}>
-                    <span>No</span><span>Barang</span><span>Satuan</span><span>Jumlah</span>
-                    {showCost && <span>Harga</span>}<span>Remarks</span><span />
+              <fieldset style={{ border: 0, margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
+                <legend style={{ display: "contents" }}>
+                  <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", fontSize: 14, fontWeight: 600 }}>
+                    Barang yang diminta<span style={{ fontSize: 13, fontWeight: 400, color: "var(--color-neutral-700)" }}>{filledRows.length} barang</span>
+                  </span>
+                </legend>
+                <div className="item-rows" ref={listRef}>
+                  <div className="item-head req-head" data-cost={showCost ? "" : undefined} aria-hidden="true">
+                    <span>No</span><span>Barang</span><span>Satuan</span><span>Jumlah</span><span className="c-cost">Harga modal</span><span>Remarks</span><span />
                   </div>
                   {rows.map((r, idx) => {
                     const i = idx + 1;
                     return (
-                      <div key={r.key} style={rowGrid}>
-                        <span style={{ fontSize: 13, textAlign: "center" }}>{i}</span>
-                        <input className="input" name={`itemName${i}`} aria-label={`Barang ${i}`} value={r.name} autoComplete="off" placeholder="Nama / deskripsi barang" onChange={(e) => { updateRow(r.key, { name: e.target.value }); setError(""); }} />
-                        <input className="input" name={`unit${i}`} aria-label={`Satuan ${i}`} value={r.unit} onChange={(e) => updateRow(r.key, { unit: e.target.value })} placeholder="Satuan" />
-                        <input className="input" aria-label={`Jumlah ${i}`} name={`qty${i}`} type="number" min={1} value={r.qty} onChange={(e) => updateRow(r.key, { qty: Math.max(1, parseInt(e.target.value, 10) || 1) })} />
-                        {showCost && <RupiahInput name={`cost${i}`} defaultValue={r.cost} onValueChange={(v) => updateRow(r.key, { cost: v })} placeholder="0" />}
-                        <input className="input" aria-label={`Remarks ${i}`} name={`note${i}`} value={r.note} onChange={(e) => updateRow(r.key, { note: e.target.value })} placeholder="Kondisi / alasan" />
-                        {rows.length > 1 ? <button type="button" className="btn btn-ghost" onClick={() => removeRow(r.key)} aria-label={`Hapus barang ${i}`}>&times;</button> : <span />}
+                      <div key={r.key} className="item-row req-row" data-cost={showCost ? "" : undefined}>
+                        <span className="c-no">{i}</span>
+                        <input className="input c-name" name={`itemName${i}`} aria-label={`Barang ${i}`} value={r.name} autoComplete="off" placeholder="Nama / deskripsi barang" onChange={(e) => { updateRow(r.key, { name: e.target.value }); setError(""); }} />
+                        <input className="input c-unit" name={`unit${i}`} aria-label={`Satuan ${i}`} value={r.unit} onChange={(e) => updateRow(r.key, { unit: e.target.value })} placeholder="Satuan" />
+                        <input className="input c-qty" aria-label={`Jumlah ${i}`} name={`qty${i}`} type="number" inputMode="numeric" min={1} value={r.qty} onChange={(e) => updateRow(r.key, { qty: Math.max(1, parseInt(e.target.value, 10) || 1) })} />
+                        {showCost ? <span className="c-cost"><RupiahInput name={`cost${i}`} defaultValue={r.cost} onValueChange={(v) => updateRow(r.key, { cost: v })} placeholder="Harga modal" /></span> : <span className="c-cost" />}
+                        <input className="input c-note" aria-label={`Remarks ${i}`} name={`note${i}`} value={r.note} onChange={(e) => updateRow(r.key, { note: e.target.value })} placeholder="Kondisi / alasan" />
+                        {rows.length > 1 ? <button type="button" className="icon-x c-x" onClick={() => removeRow(r.key)} aria-label={`Hapus barang ${i}`}>&times;</button> : <span className="c-x" />}
                       </div>
                     );
                   })}
                 </div>
-                </div>
-                  <button type="button" className="btn btn-ghost" style={{ marginTop: 6 }} onClick={addRow}>+ Tambah barang</button>
+                <button type="button" className="btn btn-secondary" style={{ alignSelf: "flex-start", borderStyle: "dashed" }} onClick={addRow}>+ Tambah barang</button>
                 {!hidePrice && filledRows.length > 0 && (
-                  <p style={{ fontSize: 13, margin: "var(--space-2) 0 0" }}>Total nilai (cost): <strong>{formatRp(totalCost)}</strong> — harga jual ke klien ditentukan nanti saat dibuat MBP.</p>
+                  <p style={{ fontSize: 13, margin: 0 }}>Total harga modal: <strong>{formatRp(totalCost)}</strong>. Harga jual ditentukan Marketing nanti.</p>
                 )}
+              </fieldset>
+
+              <div className="flow-note">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" style={{ flex: "none", marginTop: 1 }}><circle cx="12" cy="12" r="10" /><path d="M12 16v-4M12 8h.01" /></svg>
+                <span>Setelah diajukan, status request menjadi <b>Menunggu</b>. Belum selesai? Simpan sebagai draft dulu.</span>
               </div>
 
-              {lockedRequesterName ? (
-                <div className="field" style={{ marginBottom: 0 }}>
-                  <label>Nama peminta</label>
-                  <div className="input" style={{ display: "flex", alignItems: "center", opacity: 0.7 }}>{lockedRequesterName}</div>
-                  <input type="hidden" name="requesterName" value={requesterName} />
-                </div>
-              ) : (
-                <div className="field" style={{ marginBottom: 0 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                    <label htmlFor="mbp-req-requester" style={{ marginBottom: 0 }}>Atas permintaan</label>
-                    {employees.length > 0 && (
-                      <div className="seg" role="radiogroup">
-                        <label className="seg-opt"><input type="radio" checked={requesterMode === "pilih"} onChange={() => setRequesterMode("pilih")} /> Pilih karyawan</label>
-                        <label className="seg-opt"><input type="radio" checked={requesterMode === "manual"} onChange={() => setRequesterMode("manual")} /> Isi manual</label>
-                      </div>
-                    )}
-                  </div>
-                  {requesterMode === "pilih" ? (
-                    <EmployeeCombobox employees={employees} name="_requesterEmployee" id="mbp-req-requester" value={requesterEmployeeId} onChange={setRequesterEmployeeId} />
-                  ) : (
-                    <input className="input" id="mbp-req-requester" value={requesterManualName} onChange={(e) => setRequesterManualName(e.target.value)} placeholder="Nama pemohon" />
-                  )}
-                  <input type="hidden" name="requesterName" value={requesterName} />
-                </div>
-              )}
-
-              {error && <p style={{ color: "var(--color-danger)", fontSize: 13, margin: 0 }}>{error}</p>}
-              <div className="dialog-actions">
-                <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)}>Batal</button>
+              {error && <p role="alert" style={{ color: "var(--color-danger)", fontSize: 13, margin: 0 }}>{error}</p>}
+              <div className="flow-actions">
+                <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)}>Batal</button>
                 <button type="submit" name="intent" value="draft" className="btn btn-secondary" disabled={pending || !canDraft || !requesterName}>Simpan draft</button>
-                <button type="submit" name="intent" value="submit" className="btn btn-primary" disabled={pending || !canSubmit || !requesterName}>{pending ? "Menyimpan…" : "Ajukan permintaan"}</button>
+                <button type="submit" name="intent" value="submit" className="btn btn-role-peminta" disabled={pending || !canSubmit || !requesterName}>{pending ? "Menyimpan…" : "Ajukan permintaan"}</button>
               </div>
             </form>
           </div>

@@ -79,75 +79,85 @@ export function MbpPriceDialog({ mbp, onSuccess }: {
   const offer = mbpBudget(offerRows, 0, 0, extras, withPpn ? ppnPercent : 0, discount);
   const laba = offer.afterDiscount - budget.grand;
   const setPrice = (k: number, v: number) => setPrices((p) => p.map((x, j) => (j === k ? v : x)));
-  const grid: React.CSSProperties = { display: "grid", gridTemplateColumns: "24px minmax(160px,1.6fr) 50px 110px 64px 150px 120px", gap: 6, alignItems: "center" };
+  const missing = items.filter((_, k) => !(prices[k] ?? 0)).length;
 
   return (
     <>
       <button type="button" className={acc ? "btn btn-ghost" : "btn btn-primary"} onClick={openDialog}>{acc ? "Ubah harga" : mbp.priceDraftAt ? "Lanjutkan cek harga" : "Cek & ACC harga"}</button>
       {open && (
         <div className="dialog-backdrop" onClick={() => setOpen(false)}>
-          <div className="dialog" style={{ width: "min(900px, 96vw)", maxHeight: "92vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
-            <div className="dialog-title">Cek harga MBP &mdash; {mbpNo}</div>
-            <form onSubmit={submit} style={{ display: "grid", gap: "var(--space-3)" }}>
-              <div className="field" style={{ marginBottom: 0 }}>
-                <label htmlFor={`co-${mbpId}`}>Penawaran atas nama perusahaan</label>
-                {companyLocked ? (
-                  // chosen at the first ACC; fixed afterwards
-                  <div className="input" style={{ display: "flex", alignItems: "center", opacity: 0.75 }}>{companyOf(mbp.companyKey).name}</div>
-                ) : (
-                  <select className="input" id={`co-${mbpId}`} name="companyKey" required value={company} onChange={(e) => setCompany(e.target.value)}>
-                    <option value="" disabled>Pilih perusahaan (kop surat)…</option>
-                    {COMPANY_KEYS.map((k) => <option key={k} value={k}>{COMPANIES[k].name}</option>)}
-                  </select>
-                )}
-                {!companyLocked && <p style={{ fontSize: 11, margin: "var(--space-1) 0 0" }} className="text-muted">Dipilih sekali saat ACC pertama — setelah itu tidak bisa diganti.</p>}
+          <div className="dialog flow-dialog" role="dialog" aria-modal="true" aria-labelledby={`price-title-${mbpId}`} style={{ width: "min(980px, 100%)" }} onClick={(e) => e.stopPropagation()}>
+            <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+              <div className="flow-dialog-head">
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0, flex: "1 1 320px" }}>
+                  <span className="role-pill" data-role="marketing">Langkah 4, oleh Marketing</span>
+                  <h2 className="flow-dialog-title" id={`price-title-${mbpId}`}>Cek &amp; ACC harga untuk {mbpNo}</h2>
+                  <p className="flow-dialog-sub">Harga jual awalnya sama dengan harga modal. Ubah yang perlu, lalu ACC.</p>
+                </div>
+                <div className="field" style={{ marginBottom: 0, flex: "0 1 280px" }}>
+                  <label htmlFor={`co-${mbpId}`}>Penawaran atas nama perusahaan</label>
+                  {companyLocked ? (
+                    // chosen at the first ACC; fixed afterwards
+                    <div className="input" style={{ display: "flex", alignItems: "center", opacity: 0.75 }}>{companyOf(mbp.companyKey).name}</div>
+                  ) : (
+                    <select className="input" id={`co-${mbpId}`} name="companyKey" required value={company} onChange={(e) => setCompany(e.target.value)}>
+                      <option value="" disabled>Pilih perusahaan (kop surat)…</option>
+                      {COMPANY_KEYS.map((k) => <option key={k} value={k}>{COMPANIES[k].name}</option>)}
+                    </select>
+                  )}
+                  {!companyLocked && <p style={{ fontSize: 12, margin: "var(--space-1) 0 0" }} className="text-muted">Dipilih sekali saat ACC pertama, setelah itu tetap.</p>}
+                </div>
               </div>
-              <p style={{ fontSize: 13, margin: 0 }} className="text-muted">
-                Harga penawaran awalnya sama dengan harga MBP. Kalau sudah OK, langsung ACC. Kalau belum, ubah harganya dulu.
-              </p>
-              <div className="row-list">
-                <div style={{ display: "grid", gap: 6, minWidth: 680 }}>
-                  <div className="row-list-head" style={{ ...grid, fontSize: 11 }}>
-                    <span>No</span><span>Barang</span><span>Vol</span><span style={{ textAlign: "right" }}>Harga MBP</span><span /><span>Harga penawaran</span><span style={{ textAlign: "right" }}>Jumlah</span>
-                  </div>
-                  {items.map((it, k) => (
-                    <div key={k} style={grid}>
-                      <span style={{ fontSize: 13, textAlign: "center" }}>{k + 1}</span>
-                      <span style={{ fontSize: 13 }}>{it.desc}{it.unit ? <span className="text-muted"> ({it.unit})</span> : null}</span>
-                      <span style={{ fontSize: 13 }}>{it.qty}</span>
-                      <span style={{ fontSize: 13, textAlign: "right" }} className="text-muted">{formatRp(it.cost)}</span>
+
+              <div className="item-rows">
+                <div className="item-head price-head" aria-hidden="true">
+                  <span>Barang</span><span className="num">Vol</span><span className="num">Harga modal</span><span className="c-pen">Harga jual per satuan</span><span className="num">Jumlah</span><span className="num">Margin</span>
+                </div>
+                {items.map((it, k) => {
+                  const price = prices[k] ?? 0;
+                  const margin = price > 0 ? ((price - it.cost) / price) * 100 : null;
+                  return (
+                    <div key={k} className="item-row price-row">
+                      <span className="c-name" style={{ fontSize: 14 }}>{it.desc}{it.unit ? <span className="text-muted" style={{ fontWeight: 400 }}> ({it.unit})</span> : null}</span>
+                      <span className="c-vol num" data-label="Vol" style={{ fontSize: 14 }}>{it.qty}</span>
+                      <span className="c-mbp num" data-label="Harga modal" style={{ fontSize: 14 }}>{formatRp(it.cost)}</span>
                       <input type="hidden" name={`itemId${k + 1}`} value={it.id ?? ""} />
-                      <select className="input" aria-label={`Jenis harga ${k + 1}`} value={modes[k] ?? "amount"} onChange={(e) => {
-                        const m = e.target.value === "percent" ? "percent" : "amount";
-                        setModes((ms) => ms.map((x, j) => (j === k ? m : x)));
-                        setRemount((r) => r + 1);
-                        if (m === "percent") setPrice(k, Math.round(it.cost * (1 + (pcts[k] ?? 0) / 100)));
-                      }}>
-                        <option value="amount">Rp</option>
-                        <option value="percent">%</option>
-                      </select>
-                      {modes[k] === "percent" ? (
-                        <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                          <input className="input" aria-label={`Markup ${k + 1}`} type="number" step="0.1" value={pcts[k] ?? 0} onChange={(e) => {
-                            const pct = parseFloat(e.target.value) || 0;
-                            setPcts((ps) => ps.map((x, j) => (j === k ? pct : x)));
-                            setPrice(k, Math.max(0, Math.round(it.cost * (1 + pct / 100))));
-                          }} />
-                          <span style={{ fontSize: 13 }}>%</span>
-                          <input type="hidden" name={`offer${k + 1}`} value={prices[k] ?? 0} />
-                        </span>
-                      ) : (
-                        <RupiahInput key={`amt-${k}-${remount}`} name={`offer${k + 1}`} defaultValue={prices[k] ?? 0} placeholder="0" onValueChange={(v) => setPrice(k, v)} />
-                      )}
-                      <span style={{ fontSize: 13, textAlign: "right" }}>
-                        {formatRp(it.qty * (prices[k] ?? 0))}
-                        {modes[k] === "percent"
-                          ? <span style={{ display: "block", fontSize: 11 }} className="text-muted">@ {formatRp(prices[k] ?? 0)}</span>
-                          : (prices[k] ?? 0) !== it.cost && <span style={{ display: "block", fontSize: 11 }} className="text-muted">diubah</span>}
+                      <span className="c-pen">
+                        <select className="input" aria-label={`Isi harga jual ${it.desc} sebagai`} style={{ width: 64, flex: "none" }} value={modes[k] ?? "amount"} onChange={(e) => {
+                          const m = e.target.value === "percent" ? "percent" : "amount";
+                          setModes((ms) => ms.map((x, j) => (j === k ? m : x)));
+                          setRemount((r) => r + 1);
+                          if (m === "percent") setPrice(k, Math.round(it.cost * (1 + (pcts[k] ?? 0) / 100)));
+                        }}>
+                          <option value="amount">Rp</option>
+                          <option value="percent">%</option>
+                        </select>
+                        {modes[k] === "percent" ? (
+                          <span style={{ display: "flex", alignItems: "center", gap: 4, flex: 1, minWidth: 0 }}>
+                            <input className="input" aria-label={`Markup ${it.desc} dalam persen`} type="number" inputMode="decimal" step="0.1" value={pcts[k] ?? 0} onChange={(e) => {
+                              const pct = parseFloat(e.target.value) || 0;
+                              setPcts((ps) => ps.map((x, j) => (j === k ? pct : x)));
+                              setPrice(k, Math.max(0, Math.round(it.cost * (1 + pct / 100))));
+                            }} />
+                            <span style={{ fontSize: 13 }}>%</span>
+                            <input type="hidden" name={`offer${k + 1}`} value={price} />
+                          </span>
+                        ) : (
+                          <span style={{ flex: 1, minWidth: 0 }}>
+                            <RupiahInput key={`amt-${k}-${remount}`} name={`offer${k + 1}`} defaultValue={price} placeholder="Isi harga jual" onValueChange={(v) => setPrice(k, v)} />
+                          </span>
+                        )}
+                      </span>
+                      <span className="c-sum num" data-label="Jumlah" style={{ fontSize: 14 }}>
+                        {formatRp(it.qty * price)}
+                        {modes[k] === "percent" && <span style={{ display: "block", fontSize: 12 }} className="text-muted">@ {formatRp(price)}</span>}
+                      </span>
+                      <span className={`c-margin num ${margin === null ? "text-muted" : margin < 0 ? "margin-bad" : "margin-ok"}`} data-label="Margin" style={{ fontSize: 14 }}>
+                        {margin === null ? "—" : `${margin.toLocaleString("id-ID", { maximumFractionDigits: 1 })}%`}
                       </span>
                     </div>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
 
               <MbpCostSection
@@ -155,19 +165,35 @@ export function MbpPriceDialog({ mbp, onSuccess }: {
                 extras={extras} setExtras={setExtras}
                 pricing={{ withPpn, setWithPpn, ppnPercent, setPpnPercent, discount, setDiscount }}
               />
-              <div style={{ fontSize: 13, display: "flex", gap: "var(--space-4)", flexWrap: "wrap" }} className="text-muted">
-                <span>Grand Total harga MBP: <strong>{formatRp(budget.grand)}</strong></span>
-                <span>Laba (setelah diskon, sebelum PPN): <strong style={{ color: laba < 0 ? "var(--color-danger)" : undefined }}>{formatRp(laba)}</strong></span>
+
+              <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "stretch" }}>
+                <div style={{ flex: "1 1 280px", display: "flex", flexDirection: "column", gap: 10 }}>
+                  {missing > 0 && (
+                    <div className="flow-note" data-tone="warn">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" style={{ flex: "none" }}><path d="M12 9v4M12 17h.01" /><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>
+                      <span>{missing} barang belum diberi harga jual.{!acc ? " Simpan draft dulu kalau belum siap ACC." : ""}</span>
+                    </div>
+                  )}
+                  {laba < 0 && (
+                    <div className="flow-note" data-tone="warn"><span>Harga jual setelah diskon masih di bawah modal, penawaran ini rugi.</span></div>
+                  )}
+                </div>
+                <div className="sum-dark" style={{ flex: "1 1 300px" }} aria-live="polite">
+                  <div><span>Modal (grand total MBP)</span><span>{formatRp(budget.grand)}</span></div>
+                  <div><span>Setelah diskon</span><span>{formatRp(offer.afterDiscount)}</span></div>
+                  <div><span>Total penawaran</span><span>{formatRp(offer.grand)}</span></div>
+                  <div className="total"><span>{laba < 0 ? "Rugi" : "Laba"}</span><span style={{ color: laba < 0 ? "oklch(80% 0.12 25)" : undefined }}>{formatRp(laba)}</span></div>
+                </div>
               </div>
 
-              {error && <p style={{ color: "var(--color-danger)", fontSize: 13, margin: 0 }}>{error}</p>}
-              <div className="dialog-actions">
-                <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)}>Batal</button>
+              {error && <p role="alert" style={{ color: "var(--color-danger)", fontSize: 13, margin: 0 }}>{error}</p>}
+              <div className="flow-actions">
+                <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)}>Batal</button>
                 {!acc && (
                   // a draft needs nothing filled in yet, so skip the required checks
                   <button type="submit" name="intent" value="draft" formNoValidate className="btn btn-secondary" disabled={pending}>Simpan draft</button>
                 )}
-                <button type="submit" name="intent" value="acc" className="btn btn-primary" disabled={pending}>{pending ? "Menyimpan…" : "ACC harga"}</button>
+                <button type="submit" name="intent" value="acc" className="btn btn-role-marketing" disabled={pending}>{pending ? "Menyimpan…" : "ACC harga"}</button>
               </div>
             </form>
           </div>

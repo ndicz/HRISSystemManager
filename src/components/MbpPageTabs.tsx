@@ -152,6 +152,9 @@ export function MbpPageTabs({
             renderActions={(rows) => (
               <CreateMbpDialog clients={clients} siteNames={siteNames} pendingRequests={availableForMbp} onSuccess={refreshAll} initialRequestIds={rows.map((r) => r.id)} triggerLabel="Buat MBP" />
             )}
+            renderBulk={(rows) => (
+              <CreateMbpDialog clients={clients} siteNames={siteNames} pendingRequests={availableForMbp} onSuccess={refreshAll} initialRequestIds={rows.map((r) => r.id)} triggerLabel="Buat MBP dari yang dipilih" triggerClassName="btn btn-primary" />
+            )}
           />
         </div>
       )}

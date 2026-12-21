@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { rejectMbpRequests, deleteMbpRequestDraft } from "@/app/(app)/mbp/actions";
 import { formatActionError } from "@/lib/errors";
 import { BASE_PATH } from "@/lib/basePath";
-import { SortableTh, useSortableRows } from "@/components/SortableHeader";
 
 type RequestRow = {
   id: string;
@@ -108,14 +107,16 @@ function RejectButton({ ids, onChanged }: { ids: string[]; onChanged?: () => voi
   );
 }
 
-// One line per request form (all its items listed together), no prices —
-// the real prices are filled in later, in the MBP itself.
+// One card per request form (all its items listed together), no prices —
+// the real prices are filled in later, in the MBP itself. On the office
+// side, waiting requests can be ticked and pulled into one MBP together.
 function GroupedRequestList({
-  requests, office, onChanged, renderActions, renderDraft,
+  requests, office, onChanged, renderActions, renderDraft, renderBulk,
 }: {
   renderDraft?: (rows: RequestRow[]) => React.ReactNode;
   requests: RequestRow[]; office: boolean; onChanged?: () => void;
   renderActions?: (rows: RequestRow[]) => React.ReactNode;
+  renderBulk?: (rows: RequestRow[]) => React.ReactNode;
 }) {
   const byKey = new Map<string, RequestRow[]>();
   for (const r of requests) {
@@ -126,96 +127,101 @@ function GroupedRequestList({
     // reserved by a draft MBP: still "menunggu" but not free for another MBP
     const waiting = rows.filter((r) => r.status === "menunggu" && !r.mbpId);
     const status = rows.every((r) => r.status === "draft") ? "draft" : rows.some((r) => r.status === "menunggu") ? "menunggu" : rows.every((r) => r.status === "ditolak") ? "ditolak" : "disetujui";
-    return { key, rows, waiting, status, first: rows[0] };
+    return { key, rows, waiting, status, first: rows[0], inMbp: rows.some((r) => r.mbpId) };
   });
-  const { sorted, sortKey, sortDir, toggleSort } = useSortableRows(groups, (g, k) => {
-    switch (k) {
-      case "date": return g.first.createdAt;
-      case "reqNo": return g.first.reqNo;
-      case "project": return g.first.projectTitle || g.first.siteName;
-      case "items": return g.rows.length;
-      case "requester": return g.first.requesterName;
-      case "status": return STATUS_LABEL[g.status];
-      case "note": return g.first.decisionNote;
-      default: return null;
-    }
-  });
-  const th = (label: string, key: string) => <SortableTh label={label} sortKey={key} activeKey={sortKey} dir={sortDir} onSort={toggleSort} />;
+  const openCount = groups.filter((g) => g.waiting.length > 0 || g.status === "draft").length;
+  const [filter, setFilter] = useState<"open" | "all">(office && openCount > 0 ? "open" : "all");
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const shown = filter === "open" ? groups.filter((g) => g.waiting.length > 0 || g.status === "draft") : groups;
+  const selectable = office && !!renderBulk;
+  const pickedGroups = groups.filter((g) => picked.has(g.key) && g.waiting.length > 0);
+  const pickedRows = pickedGroups.flatMap((g) => g.waiting);
+  const toggle = (key: string) => setPicked((p) => { const n = new Set(p); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+
   return (
-    <div style={{ overflowX: "auto" }}>
-      <table className="table">
-        <thead>
-          <tr>
-            {th("Tanggal", "date")}
-            {th("No. Request", "reqNo")}
-            {th("Project", "project")}
-            {th("Barang", "items")}
-            {office && th("Peminta", "requester")}
-            {th("Status", "status")}
-            {th("Catatan keputusan", "note")}
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {sorted.map(({ key, rows, first, waiting, status }) => {
-            const inMbp = rows.some((r) => r.mbpId);
-            return (
-              <tr key={key}>
-                <td className="text-muted">{first.createdAt.toLocaleDateString("id-ID")}</td>
-                <td style={{ fontWeight: 600, whiteSpace: "nowrap" }}>{first.reqNo ?? "-"}</td>
-                <td>{first.projectTitle || first.siteName || "-"}</td>
-                <td>
-                  <details>
-                    <summary style={{ cursor: "pointer", fontSize: 13 }}>{rows.length} barang</summary>
-                    {rows.map((r) => (
-                      <div key={r.id} style={{ fontSize: 12 }}>{r.itemName} &mdash; {r.qty} {r.unit}{r.note ? <span className="text-muted"> ({r.note})</span> : null}</div>
-                    ))}
-                  </details>
-                </td>
-                {office && <td>{first.requesterName}</td>}
-                <td>
+    <div>
+      {office && (
+        <div className="seg" role="radiogroup" aria-label="Tampilkan request" style={{ width: "fit-content", maxWidth: "100%", marginBottom: "var(--space-3)" }}>
+          <label className="seg-opt"><input type="radio" checked={filter === "open"} onChange={() => setFilter("open")} /> Belum dipakai ({openCount})</label>
+          <label className="seg-opt"><input type="radio" checked={filter === "all"} onChange={() => setFilter("all")} /> Semua ({groups.length})</label>
+        </div>
+      )}
+      {shown.length === 0 && <p style={{ fontSize: 14, color: "var(--color-neutral-700)" }}>Semua request sudah dipakai di MBP atau ditolak. Lihat semuanya lewat pilihan Semua.</p>}
+      <ul className="req-list" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {shown.map(({ key, rows, first, waiting, status, inMbp }) => {
+          const canPick = selectable && waiting.length > 0;
+          const isPicked = canPick && picked.has(key);
+          const done = waiting.length === 0 && status !== "draft";
+          const items = rows.map((r) => `${r.itemName} ${r.qty} ${r.unit}`).join(", ");
+          const title = first.reqNo ?? (status === "draft" ? "Draft permintaan" : "Request");
+          return (
+            <li key={key} className="req-card" data-selected={isPicked ? "" : undefined} data-done={done ? "" : undefined}>
+              {canPick && <input type="checkbox" checked={isPicked} onChange={() => toggle(key)} aria-label={`Pilih ${title} untuk dibuat MBP`} />}
+              <div className="req-card-body">
+                <div className="req-card-top">
+                  <span className="req-card-no">{title}</span>
                   {/* one status only: once pulled into an MBP that says it all */}
                   {inMbp
                     ? <span className={status === "menunggu" ? "tag tag-outline" : "tag tag-accent"}>{status === "menunggu" ? "Di draft MBP" : "Sudah di MBP"}</span>
                     : <span className={STATUS_TAG[status]}>{STATUS_LABEL[status]}</span>}
-                </td>
-                <td>{first.decisionNote || <span className="text-muted">-</span>}</td>
-                <td>
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)", whiteSpace: "nowrap" }}>
-                    {status === "draft" && first.draftKey ? (
-                      <>
-                        {renderDraft?.(rows)}
-                        <DeleteDraftButton draftKey={first.draftKey} onChanged={onChanged} />
-                      </>
-                    ) : (
-                      <a href={`${BASE_PATH}/print/requisition/${first.id}`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">Cetak form</a>
-                    )}
-                    {office && inMbp && (
-                      <Link className="btn btn-ghost" href={`/mbp/${rows.find((r) => r.mbpId)?.mbpId}?from=mbp`}>Detail MBP</Link>
-                    )}
-                    {office && waiting.length > 0 && renderActions?.(waiting)}
-                    {office && waiting.length > 0 && <RejectButton ids={waiting.map((r) => r.id)} onChanged={onChanged} />}
-                  </span>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                </div>
+                <div className="req-card-meta">
+                  {first.projectTitle || first.siteName || "Tanpa nama project"}
+                  {office ? `, diminta ${first.requesterName}` : ""}
+                  <span style={{ color: "var(--color-neutral-700)" }}>, {first.createdAt.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}</span>
+                </div>
+                <details className="req-card-items">
+                  <summary style={{ cursor: "pointer" }}>{rows.length} barang: {items.length > 80 ? `${items.slice(0, 80)}…` : items}</summary>
+                  <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+                    {rows.map((r) => <li key={r.id}>{r.itemName}, {r.qty} {r.unit}{r.note ? ` (${r.note})` : ""}</li>)}
+                  </ul>
+                </details>
+                {first.decisionNote && <div style={{ fontSize: 13 }}>Catatan: {first.decisionNote}</div>}
+                <div className="req-card-actions">
+                  {status === "draft" && first.draftKey ? (
+                    <>
+                      {renderDraft?.(rows)}
+                      <DeleteDraftButton draftKey={first.draftKey} onChanged={onChanged} />
+                    </>
+                  ) : (
+                    <a href={`${BASE_PATH}/print/requisition/${first.id}`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">Cetak form</a>
+                  )}
+                  {office && inMbp && (
+                    <Link className="btn btn-ghost" href={`/mbp/${rows.find((r) => r.mbpId)?.mbpId}?from=mbp`}>{status === "menunggu" ? "Buka draft MBP" : "Detail MBP"}</Link>
+                  )}
+                  {office && waiting.length > 0 && !isPicked && renderActions?.(waiting)}
+                  {office && waiting.length > 0 && <RejectButton ids={waiting.map((r) => r.id)} onChanged={onChanged} />}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {selectable && pickedRows.length > 0 && (
+        <div className="req-bar" role="region" aria-label="Request dipilih">
+          <span style={{ fontSize: 15 }}><b>{pickedGroups.length} request</b> dengan {pickedRows.length} barang dipilih</span>
+          <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-secondary" onClick={() => setPicked(new Set())}>Batal pilih</button>
+            <span key={pickedRows.map((r) => r.id).join(",")}>{renderBulk?.(pickedRows)}</span>
+          </span>
+        </div>
+      )}
     </div>
   );
 }
 
 export function MbpRequestTable({
-  requests, showDecisions = true, hideCost = false, onChanged, renderActions, renderDraft,
+  requests, showDecisions = true, hideCost = false, onChanged, renderActions, renderDraft, renderBulk,
 }: {
   requests: RequestRow[]; showDecisions?: boolean; hideCost?: boolean; onChanged?: () => void;
   renderActions?: (rows: RequestRow[]) => React.ReactNode;
   // a draft (only ever its creator's own) — continue it
   renderDraft?: (rows: RequestRow[]) => React.ReactNode;
+  // the ticked requests — pull them into one MBP
+  renderBulk?: (rows: RequestRow[]) => React.ReactNode;
 }) {
   if (requests.length === 0) {
-    return <p style={{ fontSize: 13, opacity: 0.6 }}>Belum ada permintaan barang.</p>;
+    return <p style={{ fontSize: 14, color: "var(--color-neutral-700)" }}>Belum ada permintaan barang. Permintaan yang diajukan peminta akan muncul di sini.</p>;
   }
-  return <GroupedRequestList requests={requests} office={showDecisions && !hideCost} onChanged={onChanged} renderActions={renderActions} renderDraft={renderDraft} />;
+  return <GroupedRequestList requests={requests} office={showDecisions && !hideCost} onChanged={onChanged} renderActions={renderActions} renderDraft={renderDraft} renderBulk={renderBulk} />;
 }
