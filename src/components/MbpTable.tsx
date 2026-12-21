@@ -27,7 +27,7 @@ type MbpRow = {
   status: string;
   invoiceBjId: string | null;
   items: { desc: string; spec?: string | null; unit?: string | null; note?: string | null; otherCost?: number; qty: number; cost: number; price: number }[];
-  ongkir?: number; dllPercent?: number; reqNo?: string | null;
+  ongkir?: number; dllPercent?: number; extraCosts?: unknown; reqNo?: string | null;
 };
 
 const STATUS_TAG: Record<string, string> = {

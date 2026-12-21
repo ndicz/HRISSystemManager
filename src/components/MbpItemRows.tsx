@@ -15,8 +15,8 @@ export type MbpItemRow = {
 const gridOf = (locked: boolean): React.CSSProperties => ({
   display: "grid", gap: 6, alignItems: "center",
   gridTemplateColumns: locked
-    ? "24px minmax(160px,1.6fr) 80px 60px minmax(140px,1.4fr) 130px 130px 110px 28px"
-    : "24px minmax(140px,1.6fr) minmax(110px,1.2fr) 70px 60px minmax(120px,1.2fr) 130px 130px 110px 28px",
+    ? "24px minmax(160px,1.6fr) 80px 60px minmax(140px,1.4fr) 140px 120px 28px"
+    : "24px minmax(140px,1.6fr) minmax(110px,1.2fr) 70px 60px minmax(120px,1.2fr) 140px 120px 28px",
 });
 
 export function MbpItemRows({
@@ -36,10 +36,10 @@ export function MbpItemRows({
     <div className="field" style={{ marginBottom: 0 }}>
       <label>Item</label>
       <div style={{ overflowX: "auto" }}>
-        <div style={{ display: "grid", gap: 6, minWidth: locked ? 860 : 960 }}>
+        <div style={{ display: "grid", gap: 6, minWidth: locked ? 760 : 880 }}>
           <div style={{ ...GRID, fontSize: 11, opacity: 0.7 }}>
             <span>No</span><span>Barang</span>{!locked && <span>Spesifikasi</span>}<span>Satuan</span><span>Vol</span><span>Keterangan</span>
-            <span>Harga</span><span>Biaya lain-lain</span><span style={{ textAlign: "right" }}>Jumlah</span><span />
+            <span>Harga</span><span style={{ textAlign: "right" }}>Jumlah</span><span />
           </div>
           {rows.map((row, idx) => {
             const i = idx + 1;
@@ -68,7 +68,9 @@ export function MbpItemRows({
                   </>
                 )}
                 <RupiahInput name={`cost${i}`} defaultValue={row.cost} placeholder="0" onValueChange={(v) => updateRow(row.rowId, { cost: v })} />
-                <RupiahInput name={`otherCost${i}`} defaultValue={row.otherCost} placeholder="0" onValueChange={(v) => updateRow(row.rowId, { otherCost: v })} />
+                {/* biaya lain-lain now lives under the items as % lines; an
+                    older per-item amount is carried along untouched */}
+                <input type="hidden" name={`otherCost${i}`} value={row.otherCost} />
                 {/* harga jual is set later, at the Penawaran stage — carried along untouched */}
                 <input type="hidden" name={`price${i}`} value={row.price} />
                 <span style={{ fontSize: 13, textAlign: "right" }}>{formatRp(row.qty * row.cost + row.otherCost)}</span>

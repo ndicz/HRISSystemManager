@@ -4,9 +4,8 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { updateMbp } from "@/app/(app)/mbp/actions";
 import { findOrCreateClientByName } from "@/app/(app)/klien/actions";
-import { formatRp } from "@/lib/payroll";
-import { mbpBudget } from "@/lib/mbpValue";
-import { RupiahInput } from "@/components/RupiahInput";
+import { parseExtraCosts, type MbpExtraCost } from "@/lib/mbpValue";
+import { MbpCostSection } from "@/components/MbpCostSection";
 import { MbpItemRows, type MbpItemRow } from "@/components/MbpItemRows";
 import { ClientCombobox, type ClientOption } from "@/components/ClientCombobox";
 import { formatActionError } from "@/lib/errors";
@@ -35,6 +34,7 @@ export type EditableMbp = {
   items: { desc: string; spec?: string | null; unit?: string | null; note?: string | null; otherCost?: number; qty: number; cost: number; price: number }[];
   ongkir?: number;
   dllPercent?: number;
+  extraCosts?: unknown;
   reqNo?: string | null;
 };
 
@@ -74,9 +74,12 @@ export function EditMbpDialog({ mbp, clients, siteNames, pendingRequests, onSucc
   const checkedRequestIds = new Set(rows.map((r) => r.sourceRequestId).filter(Boolean));
 
   const [ongkir, setOngkir] = useState(mbp.ongkir ?? 0);
-  const [dllPercent, setDllPercent] = useState(mbp.dllPercent ?? 10);
-  const [withPpn] = useState(mbp.withPpn);
-  const [ppnPercent] = useState(mbp.ppnPercent);
+  // the older single DLL % becomes the first biaya lain-lain line
+  const [extras, setExtras] = useState<(MbpExtraCost & { key: number })[]>(() =>
+    [...((mbp.dllPercent ?? 0) > 0 ? [{ label: "DLL", percent: mbp.dllPercent ?? 0 }] : []), ...parseExtraCosts(mbp.extraCosts)]
+      .map((x, k) => ({ ...x, key: k + 1 })));
+  const [withPpn, setWithPpn] = useState(mbp.withPpn);
+  const [ppnPercent, setPpnPercent] = useState(mbp.ppnPercent);
 
   function updateRow(rowId: number, patch: Partial<ItemRow>) {
     setRows((prev) => prev.map((r) => (r.rowId === rowId ? { ...r, ...patch } : r)));
@@ -113,7 +116,6 @@ export function EditMbpDialog({ mbp, clients, siteNames, pendingRequests, onSucc
     }
   }
 
-  const budget = mbpBudget(rows, ongkir, dllPercent);
 
   return (
     <>
@@ -157,25 +159,13 @@ export function EditMbpDialog({ mbp, clients, siteNames, pendingRequests, onSucc
 
               <MbpItemRows rows={rows} updateRow={updateRow} removeRow={removeRow} addRow={addRow} locked={fromRequest} />
 
-              {/* PPN is decided at the Penawaran stage — kept as-is here */}
-              {withPpn && <input type="hidden" name="withPpn" value="on" />}
-              <input type="hidden" name="ppnPercent" value={ppnPercent} />
-
-              <div className="field" style={{ marginBottom: 0 }}>
-                <label>Biaya anggaran (lembar budgeting plan)</label>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-2)" }}>
-                  <RupiahInput name="ongkir" defaultValue={ongkir} placeholder="Ongkir" onValueChange={setOngkir} />
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <span style={{ fontSize: 13 }}>DLL</span>
-                    <input className="input" name="dllPercent" type="number" min={0} value={dllPercent} onChange={(e) => setDllPercent(Math.max(0, parseInt(e.target.value, 10) || 0))} style={{ maxWidth: 90 }} />
-                    <span style={{ fontSize: 13 }}>%</span>
-                  </div>
-                </div>
-                <p style={{ fontSize: 12, margin: "var(--space-1) 0 0" }} className="text-muted">
-                  Total {formatRp(budget.total)} + Ongkir {formatRp(ongkir)} + DLL {formatRp(budget.dll)} = <strong>{formatRp(budget.grand)}</strong>
-                </p>
-              </div>
-
+              <MbpCostSection
+                rows={rows}
+                ongkir={ongkir} setOngkir={setOngkir}
+                extras={extras} setExtras={setExtras}
+                withPpn={withPpn} setWithPpn={setWithPpn}
+                ppnPercent={ppnPercent} setPpnPercent={setPpnPercent}
+              />
 
               <div className="field">
                 <label htmlFor={`edit-mbp-signerName-${mbp.id}`}>Nama penandatangan (opsional)</label>

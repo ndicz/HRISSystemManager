@@ -145,6 +145,18 @@ async function reqNoPatch(items: MbpItemInput[]): Promise<{ reqNo?: string }> {
   return no ? { reqNo: no } : {};
 }
 
+// Biaya lain-lain lines under the items: "extraLabel{j}" + "extraPercent{j}",
+// each a percentage of the item total. Lines at 0% are dropped.
+function parseExtraCostLines(formData: FormData) {
+  const out: { label: string; percent: number }[] = [];
+  for (let j = 1; formData.has(`extraPercent${j}`); j++) {
+    const percent = Math.max(0, parseFloat(String(formData.get(`extraPercent${j}`) ?? "0")) || 0);
+    const label = String(formData.get(`extraLabel${j}`) ?? "").trim() || "Biaya lain";
+    if (percent > 0) out.push({ label, percent });
+  }
+  return out;
+}
+
 export async function createMbp(formData: FormData) {
   const session = await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY });
 
@@ -160,7 +172,8 @@ export async function createMbp(formData: FormData) {
   const withPpn = formData.get("withPpn") === "on";
   const ppnPercent = Math.max(0, parseInt(String(formData.get("ppnPercent") ?? "11"), 10) || 0);
   const ongkir = Math.max(0, parseInt(String(formData.get("ongkir") ?? "0"), 10) || 0);
-  const dllPercent = Math.max(0, parseInt(String(formData.get("dllPercent") ?? "10"), 10) || 0);
+  const dllPercent = Math.max(0, parseInt(String(formData.get("dllPercent") ?? "0"), 10) || 0);
+  const extraCosts = parseExtraCostLines(formData);
 
   const mbp = await retryOnDuplicateNumber(async () => db.mbp.create({
     data: {
@@ -173,6 +186,7 @@ export async function createMbp(formData: FormData) {
       ppnPercent,
       ongkir,
       dllPercent,
+      extraCosts,
       reqNo: await reqNoOf(items),
       items: { create: items.map(({ desc, spec, unit, note, qty, cost, otherCost, price }) => ({ desc, spec, unit, note, qty, cost, otherCost, price })) },
     },
@@ -218,7 +232,8 @@ export async function updateMbp(id: string, formData: FormData) {
   const withPpn = formData.get("withPpn") === "on";
   const ppnPercent = Math.max(0, parseInt(String(formData.get("ppnPercent") ?? "11"), 10) || 0);
   const ongkir = Math.max(0, parseInt(String(formData.get("ongkir") ?? "0"), 10) || 0);
-  const dllPercent = Math.max(0, parseInt(String(formData.get("dllPercent") ?? "10"), 10) || 0);
+  const dllPercent = Math.max(0, parseInt(String(formData.get("dllPercent") ?? "0"), 10) || 0);
+  const extraCosts = parseExtraCostLines(formData);
 
   // Same consumption rule as createMbp — a request pulled in during an
   // edit is locked to this MBP too (and ACC'd in the same step), so it
@@ -242,6 +257,7 @@ export async function updateMbp(id: string, formData: FormData) {
       ppnPercent,
       ongkir,
       dllPercent,
+      extraCosts,
       ...(await reqNoPatch(items)),
       items: { deleteMany: {}, create: items.map(({ desc, spec, unit, note, qty, cost, otherCost, price }) => ({ desc, spec, unit, note, qty, cost, otherCost, price })) },
     },
@@ -471,6 +487,7 @@ export async function fetchMbps() {
     ppnPercent: m.ppnPercent,
     ongkir: m.ongkir,
     dllPercent: m.dllPercent,
+    extraCosts: m.extraCosts,
     reqNo: m.reqNo,
     status: m.status,
     invoiceBjId: m.invoiceBjId,

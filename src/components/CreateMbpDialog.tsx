@@ -3,9 +3,8 @@
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createMbp } from "@/app/(app)/mbp/actions";
-import { formatRp } from "@/lib/payroll";
-import { mbpBudget } from "@/lib/mbpValue";
-import { RupiahInput } from "@/components/RupiahInput";
+import { type MbpExtraCost } from "@/lib/mbpValue";
+import { MbpCostSection } from "@/components/MbpCostSection";
 import { MbpItemRows, type MbpItemRow } from "@/components/MbpItemRows";
 import { ClientCombobox, type ClientOption } from "@/components/ClientCombobox";
 import { formatActionError } from "@/lib/errors";
@@ -51,8 +50,9 @@ export function CreateMbpDialog({
   const checkedRequestIds = new Set(rows.map((r) => r.sourceRequestId).filter(Boolean));
 
   const [ongkir, setOngkir] = useState(0);
-  const [dllPercent, setDllPercent] = useState(10);
-  const [withPpn, setWithPpn] = useState(true);
+  const [extras, setExtras] = useState<(MbpExtraCost & { key: number })[]>([]);
+  // tax is a choice, not automatic
+  const [withPpn, setWithPpn] = useState(false);
   const [ppnPercent, setPpnPercent] = useState(11);
 
   function updateRow(rowId: number, patch: Partial<ItemRow>) {
@@ -83,7 +83,7 @@ export function CreateMbpDialog({
   function resetForm() {
     setRows([emptyRow()]);
     setClientId("");
-    setWithPpn(true); setPpnPercent(11);
+    setWithPpn(false); setPpnPercent(11); setExtras([]);
   }
 
   async function handleSubmit(formData: FormData) {
@@ -103,7 +103,6 @@ export function CreateMbpDialog({
     }
   }
 
-  const budget = mbpBudget(rows, ongkir, dllPercent);
 
   return (
     <>
@@ -162,25 +161,13 @@ export function CreateMbpDialog({
 
               <MbpItemRows rows={rows} updateRow={updateRow} removeRow={removeRow} addRow={addRow} locked={fromRequest} />
 
-              {/* PPN is decided at the Penawaran stage — kept as-is here */}
-              {withPpn && <input type="hidden" name="withPpn" value="on" />}
-              <input type="hidden" name="ppnPercent" value={ppnPercent} />
-
-              <div className="field" style={{ marginBottom: 0 }}>
-                <label>Biaya anggaran (lembar budgeting plan)</label>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-2)" }}>
-                  <RupiahInput name="ongkir" defaultValue={ongkir} placeholder="Ongkir" onValueChange={setOngkir} />
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <span style={{ fontSize: 13 }}>DLL</span>
-                    <input className="input" name="dllPercent" type="number" min={0} value={dllPercent} onChange={(e) => setDllPercent(Math.max(0, parseInt(e.target.value, 10) || 0))} style={{ maxWidth: 90 }} />
-                    <span style={{ fontSize: 13 }}>%</span>
-                  </div>
-                </div>
-                <p style={{ fontSize: 12, margin: "var(--space-1) 0 0" }} className="text-muted">
-                  Total {formatRp(budget.total)} + Ongkir {formatRp(ongkir)} + DLL {formatRp(budget.dll)} = <strong>{formatRp(budget.grand)}</strong>
-                </p>
-              </div>
-
+              <MbpCostSection
+                rows={rows}
+                ongkir={ongkir} setOngkir={setOngkir}
+                extras={extras} setExtras={setExtras}
+                withPpn={withPpn} setWithPpn={setWithPpn}
+                ppnPercent={ppnPercent} setPpnPercent={setPpnPercent}
+              />
 
               <div className="field">
                 <label htmlFor="mbp-signerName">Nama penandatangan (opsional)</label>
