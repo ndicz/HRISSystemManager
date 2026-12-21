@@ -76,9 +76,9 @@ export function MbpPriceDialog({ mbp, onSuccess }: {
               <p style={{ fontSize: 13, margin: 0 }} className="text-muted">
                 Harga penawaran awalnya sama dengan harga MBP. Kalau sudah OK, langsung ACC. Kalau belum, ubah harganya dulu.
               </p>
-              <div style={{ overflowX: "auto" }}>
+              <div className="row-list">
                 <div style={{ display: "grid", gap: 6, minWidth: 680 }}>
-                  <div style={{ ...grid, fontSize: 11, opacity: 0.7 }}>
+                  <div className="row-list-head" style={{ ...grid, fontSize: 11 }}>
                     <span>No</span><span>Barang</span><span>Vol</span><span style={{ textAlign: "right" }}>Harga MBP</span><span>Harga penawaran</span><span style={{ textAlign: "right" }}>Jumlah</span>
                   </div>
                   {items.map((it, k) => (

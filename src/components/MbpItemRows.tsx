@@ -1,5 +1,7 @@
 "use client";
 
+import { useRef } from "react";
+
 import { formatRp } from "@/lib/payroll";
 import { RupiahInput } from "@/components/RupiahInput";
 
@@ -32,12 +34,13 @@ export function MbpItemRows({
   addRow: () => void;
 }) {
   const GRID = gridOf(locked);
+  const listRef = useRef<HTMLDivElement>(null);
   return (
     <div className="field" style={{ marginBottom: 0 }}>
       <label>Item</label>
-      <div style={{ overflowX: "auto" }}>
+      <div className="row-list" ref={listRef}>
         <div style={{ display: "grid", gap: 6, minWidth: locked ? 760 : 880 }}>
-          <div style={{ ...GRID, fontSize: 11, opacity: 0.7 }}>
+          <div className="row-list-head" style={{ ...GRID, fontSize: 11 }}>
             <span>No</span><span>Barang</span>{!locked && <span>Spesifikasi</span>}<span>Satuan</span><span>Vol</span><span>Keterangan</span>
             <span>Harga</span><span style={{ textAlign: "right" }}>Jumlah</span><span />
           </div>
@@ -81,7 +84,7 @@ export function MbpItemRows({
           })}
         </div>
       </div>
-      {!locked && <button type="button" className="btn btn-ghost" onClick={addRow} style={{ marginTop: 6 }}>+ Tambah barang</button>}
+      {!locked && <button type="button" className="btn btn-ghost" onClick={() => { addRow(); requestAnimationFrame(() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight })); }} style={{ marginTop: 6 }}>+ Tambah barang</button>}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ClientCombobox, type ClientOption } from "@/components/ClientCombobox";
 import { RupiahInput } from "@/components/RupiahInput";
 
@@ -32,6 +32,7 @@ export function InvoiceBjFormFields({
   const initialItems = defaults?.items && defaults.items.length > 0 ? defaults.items : [{ desc: "", qty: 1, price: 0 }];
   const [rowIds, setRowIds] = useState<number[]>(() => initialItems.map(() => nextRowId++));
 
+  const listRef = useRef<HTMLDivElement>(null);
   function addRow() {
     setRowIds((prev) => [...prev, nextRowId++]);
   }
@@ -55,6 +56,7 @@ export function InvoiceBjFormFields({
         <input className="input" id="jobTitle" name="jobTitle" defaultValue={defaults?.jobTitle ?? ""} placeholder="mis. Jasa Pengadaan Alat Kantor" />
       </div>
       <div className="field" style={{ marginBottom: 0 }}><label>Item</label></div>
+      <div className="row-list" ref={listRef} style={{ display: "grid", gap: "var(--space-2)", alignContent: "start" }}>
       {rowIds.map((rowId, idx) => {
         const i = idx + 1;
         const it = initialItems[idx];
@@ -75,7 +77,8 @@ export function InvoiceBjFormFields({
           </div>
         );
       })}
-      <button type="button" className="btn btn-secondary" onClick={addRow} style={{ width: "fit-content" }}>
+      </div>
+      <button type="button" className="btn btn-secondary" onClick={() => { addRow(); requestAnimationFrame(() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight })); }} style={{ width: "fit-content" }}>
         + Tambah item
       </button>
       <div className="grid-cols" style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "var(--space-2)" }}>
