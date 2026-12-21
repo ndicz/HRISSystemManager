@@ -301,9 +301,14 @@ img { display: block; max-width: 100%; }
 .dialog-body { font-size: 14px; opacity: 0.85; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
 /* Long dialogs (many item rows) scroll their content only: the title stays
-   pinned at the top and the action buttons at the bottom of .dialog's own
-   scroll box. The negative margins pull them over the dialog's padding so
-   the opaque band covers the full width while rows scroll underneath. */
+   at the top, the action buttons at the bottom, and the scrollbar runs
+   only alongside the content between them.
+   - Fallback for any dialog: title and actions are sticky inside the
+     dialog's own scroll box.
+   - A dialog whose content is a <form> holding the actions: the form is
+     the scroll box, and the actions are pinned below it (absolute, inside
+     the dialog), so the scrollbar never runs past the title or buttons.
+   - A dialog with a .dialog-body and actions: the body is the scroll box. */
 .dialog > .dialog-title {
   position: sticky; top: calc(-1 * var(--space-4)); z-index: 3;
   margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) 0;
@@ -317,18 +322,31 @@ img { display: block; max-width: 100%; }
   background: var(--color-surface);
   border-top: 1px solid var(--color-divider);
 }
+.dialog:has(> form > .dialog-actions) { --dialog-footer-h: 60px; position: relative; overflow: hidden !important; }
+.dialog:has(> form > .dialog-actions) > form {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  margin: 0 calc(-1 * var(--space-4)) calc(var(--dialog-footer-h) - var(--space-4));
+  padding: 2px var(--space-4) var(--space-3);
+}
+.dialog:has(> form > .dialog-actions) > form > .dialog-actions {
+  position: absolute; left: 0; right: 0; bottom: 0; margin: 0;
+  height: var(--dialog-footer-h); box-sizing: border-box; align-items: center;
+  padding: 0 var(--space-4);
+}
+.dialog:has(> .dialog-body):has(> .dialog-actions) { overflow: hidden !important; }
+.dialog:has(> .dialog-body):has(> .dialog-actions) > .dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 
 /* The browser's default scrollbar on a tall dialog-body renders as a wide,
    pale overlay pill (especially on macOS/Android Chrome) that reads as a
    stray white smudge next to the content instead of a scroll affordance.
    Thinner + theme-colored so it recedes instead of standing out. */
-.dialog, .dialog-body, .table {
+.dialog, .dialog-body, .dialog > form, .table {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--color-text) 25%, transparent) transparent;
 }
-.dialog::-webkit-scrollbar, .dialog-body::-webkit-scrollbar, .table::-webkit-scrollbar { width: 6px; height: 6px; }
-.dialog::-webkit-scrollbar-track, .dialog-body::-webkit-scrollbar-track, .table::-webkit-scrollbar-track { background: transparent; }
-.dialog::-webkit-scrollbar-thumb, .dialog-body::-webkit-scrollbar-thumb, .table::-webkit-scrollbar-thumb {
+.dialog::-webkit-scrollbar, .dialog-body::-webkit-scrollbar, .dialog > form::-webkit-scrollbar, .table::-webkit-scrollbar { width: 6px; height: 6px; }
+.dialog::-webkit-scrollbar-track, .dialog-body::-webkit-scrollbar-track, .dialog > form::-webkit-scrollbar-track, .table::-webkit-scrollbar-track { background: transparent; }
+.dialog::-webkit-scrollbar-thumb, .dialog-body::-webkit-scrollbar-thumb, .dialog > form::-webkit-scrollbar-thumb, .table::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--color-text) 25%, transparent);
   border-radius: 10px;
 }
