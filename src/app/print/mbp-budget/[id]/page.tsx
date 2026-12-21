@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requirePageAccess } from "@/lib/authz";
 import { formatRp } from "@/lib/payroll";
-import { mbpBudget } from "@/lib/mbpValue";
+import { mbpBudget, parseExtraCosts } from "@/lib/mbpValue";
 import { PrintDocument } from "@/components/print/PrintDocument";
 
 // Material / Spare Part Budgeting Plan (FFM-32-22) — the internal budget
@@ -15,7 +15,7 @@ export default async function MbpBudgetPrintPage({ params }: { params: Promise<{
   if (!mbp) notFound();
 
   const clientName = mbp.client?.name ?? mbp.clientNameManual ?? "-";
-  const b = mbpBudget(mbp.items, mbp.ongkir, mbp.dllPercent);
+  const b = mbpBudget(mbp.items, mbp.ongkir, mbp.dllPercent, parseExtraCosts(mbp.extraCosts), mbp.withPpn ? mbp.ppnPercent : 0);
   const num = { textAlign: "right" } as const;
   const hasOther = mbp.items.some((i) => i.otherCost > 0);
 
@@ -87,10 +87,18 @@ export default async function MbpBudgetPrintPage({ params }: { params: Promise<{
             <td colSpan={hasOther ? 7 : 6} style={num}>ONGKIR</td>
             <td style={num}>{formatRp(mbp.ongkir)}</td><td />
           </tr>
-          <tr>
-            <td colSpan={hasOther ? 7 : 6} style={num}>DLL {mbp.dllPercent}%</td>
-            <td style={num}>{formatRp(b.dll)}</td><td />
-          </tr>
+          {b.lines.map((x, j) => (
+            <tr key={j}>
+              <td colSpan={hasOther ? 7 : 6} style={num}>{x.label.toUpperCase()} {x.percent}%</td>
+              <td style={num}>{formatRp(x.amount)}</td><td />
+            </tr>
+          ))}
+          {mbp.withPpn && (
+            <tr>
+              <td colSpan={hasOther ? 7 : 6} style={num}>PAJAK {mbp.ppnPercent}%</td>
+              <td style={num}>{formatRp(b.tax)}</td><td />
+            </tr>
+          )}
           <tr>
             <td colSpan={hasOther ? 7 : 6} style={{ ...num, fontWeight: 700 }}>Grand Total</td>
             <td style={{ ...num, fontWeight: 700 }}>{formatRp(b.grand)}</td><td />

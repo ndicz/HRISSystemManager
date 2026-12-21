@@ -636,7 +636,8 @@ model Mbp {
   withPpn          Boolean      @default(true)
   ppnPercent       Int          @default(11) // manual tax rate, only applied when withPpn
   ongkir           Int          @default(0) // ongkos kirim, baris ONGKIR di lembar budgeting plan
-  dllPercent       Int          @default(10) // "DLL" — biaya lain-lain dalam persen dari total
+  dllPercent       Int          @default(0) // "DLL" — persen dari total
+  extraCosts       Json         @default("[]") // biaya lain-lain: [{ label, amount }]
   reqNo            String? // nomor request sumber (RQ.WSP.xxx), diturunkan dari request yang ditarik
   status           String       @default("draft") // "draft" | "terkirim" | "disetujui_klien" | "ditolak_klien" | "dibatalkan"
   items            MbpItem[]

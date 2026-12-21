@@ -4,16 +4,35 @@
 // before PPN. Cancelled and client-rejected documents don't count.
 export type MbpValueItem = { qty: number; cost: number; price: number };
 
-// The budgeting-plan sheet: Total (items at harga asli + biaya lain-lain),
-// then ONGKIR, DLL % of the total, and the Grand Total.
+// The budgeting-plan sheet: Total (items at their price, plus any old
+// per-item biaya lain), then ONGKIR, the biaya lain-lain lines — each a
+// percentage of the total, like "DLL 10%" — then PAJAK % on all of that,
+// and the Grand Total. dllPercent is the older single DLL field, still
+// counted for documents saved before the lines existed.
+export type MbpExtraCost = { label: string; percent: number };
+
+export function parseExtraCosts(v: unknown): MbpExtraCost[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .map((x) => ({ label: String((x as MbpExtraCost)?.label ?? "").trim(), percent: Math.max(0, Number((x as MbpExtraCost)?.percent) || 0) }))
+    .filter((x) => x.percent > 0);
+}
+
 export function mbpBudget(
   items: { qty: number; cost: number; otherCost?: number }[],
   ongkir: number,
   dllPercent: number,
+  extras: MbpExtraCost[] = [],
+  taxPercent = 0,
 ) {
   const total = items.reduce((s, i) => s + i.qty * i.cost + (i.otherCost ?? 0), 0);
-  const dll = Math.round((total * dllPercent) / 100);
-  return { total, dll, grand: total + ongkir + dll };
+  const lines = [
+    ...(dllPercent > 0 ? [{ label: "DLL", percent: dllPercent }] : []),
+    ...extras.filter((x) => x.percent > 0),
+  ].map((x) => ({ ...x, amount: Math.round((total * x.percent) / 100) }));
+  const beforeTax = total + ongkir + lines.reduce((s, x) => s + x.amount, 0);
+  const tax = Math.round((beforeTax * taxPercent) / 100);
+  return { total, lines, tax, grand: beforeTax + tax };
 }
 
 export const MBP_STATUS_NOT_COUNTED = ["dibatalkan", "ditolak_klien"];
