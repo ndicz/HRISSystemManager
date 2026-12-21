@@ -4,7 +4,7 @@ import { useState } from "react";
 import { formatRp } from "@/lib/payroll";
 import { MBP_STATUS_NOT_COUNTED, mbpValues, penawaranBudgetOf } from "@/lib/mbpValue";
 import { fetchMbpRequests, fetchMbps } from "@/app/(app)/mbp/actions";
-import { MbpRequestForm } from "@/components/MbpRequestForm";
+import { MbpRequestForm, draftOf } from "@/components/MbpRequestForm";
 import { MbpRequestTable } from "@/components/MbpRequestTable";
 import { CreateMbpDialog } from "@/components/CreateMbpDialog";
 import { MbpTable } from "@/components/MbpTable";
@@ -101,6 +101,7 @@ export function MbpPageTabs({
           <MbpRequestTable
             requests={requests}
             onChanged={refreshAll}
+            renderDraft={(rows) => <MbpRequestForm items={items} employees={employees} siteNames={siteNames} onSuccess={refreshAll} draft={draftOf(rows)} />}
             renderActions={(rows) => (
               <CreateMbpDialog clients={clients} siteNames={siteNames} pendingRequests={availableForMbp} onSuccess={refreshAll} initialRequestIds={rows.map((r) => r.id)} triggerLabel="Buat MBP" />
             )}

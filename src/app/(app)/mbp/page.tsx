@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { mbpRequestVisibleTo } from "@/lib/mbpValue";
 import { auth } from "@/auth";
 import { MbpPageTabs } from "@/components/MbpPageTabs";
 import { MyMbpRequestsPanel } from "@/components/MyMbpRequestsPanel";
@@ -75,7 +76,7 @@ export default async function MbpPage() {
   }
 
   const [requests, mbpsRaw, items, employees, sites, clients] = await Promise.all([
-    db.mbpRequest.findMany({ orderBy: { createdAt: "desc" } }),
+    db.mbpRequest.findMany({ where: mbpRequestVisibleTo(session?.user?.id ?? ""), orderBy: { createdAt: "desc" } }),
     db.mbp.findMany({ include: { items: true, client: true }, orderBy: { createdAt: "desc" } }),
     db.inventoryItem.findMany({ where: { active: true, purpose: "mbp" }, select: { id: true, name: true, unit: true, price: true }, orderBy: { name: "asc" } }),
     db.employee.findMany({ where: { status: "aktif" }, select: { id: true, name: true, empCode: true }, orderBy: { name: "asc" } }),

@@ -300,6 +300,23 @@ img { display: block; max-width: 100%; }
 .dialog-title { font-family: var(--font-heading); font-weight: var(--font-heading-weight); font-size: 20px; }
 .dialog-body { font-size: 14px; opacity: 0.85; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+/* Long dialogs (many item rows) scroll their content only: the title stays
+   pinned at the top and the action buttons at the bottom of .dialog's own
+   scroll box. The negative margins pull them over the dialog's padding so
+   the opaque band covers the full width while rows scroll underneath. */
+.dialog > .dialog-title {
+  position: sticky; top: calc(-1 * var(--space-4)); z-index: 3;
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) 0;
+  padding: var(--space-4) var(--space-4) var(--space-2);
+  background: var(--color-surface);
+}
+.dialog .dialog-actions {
+  position: sticky; bottom: calc(-1 * var(--space-4)); z-index: 3;
+  margin: var(--space-2) calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-divider);
+}
 
 /* The browser's default scrollbar on a tall dialog-body renders as a wide,
    pale overlay pill (especially on macOS/Android Chrome) that reads as a

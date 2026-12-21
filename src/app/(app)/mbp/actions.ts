@@ -1,11 +1,14 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
+
 import { UserError } from "@/lib/userError";
 import { db } from "@/lib/db";
 import { requireAccess } from "@/lib/authz";
 import { MBP_OFFICE_DENY } from "@/lib/rbac";
 import { revalidatePath } from "next/cache";
 import { nextMbpNo, nextInvoiceBjNo, nextRequestNo, retryOnDuplicateNumber } from "@/lib/docNumber";
+import { mbpRequestVisibleTo } from "@/lib/mbpValue";
 import { findOrCreateClientByName } from "@/app/(app)/klien/actions";
 
 // A requisition form: header (project title, site, division, building,
@@ -14,13 +17,24 @@ import { findOrCreateClientByName } from "@/app/(app)/klien/actions";
 // own MbpRequest, all sharing one generated request number, so the rest of
 // the flow (pulling items into an MBP one by one) works as before.
 // Deliberately doesn't touch anything else yet (no Mbp created here).
+export async function deleteMbpRequestDraft(draftKey: string) {
+  const session = await requireAccess("/mbp");
+  await db.mbpRequest.deleteMany({ where: { draftKey, status: "draft", createdById: session.user.id } });
+  revalidatePath("/mbp");
+}
+
+// Save a requisition — as a draft (formData "intent" = "draft": no reqNo
+// yet, only its creator sees it) or submitted to the office. "draftKey"
+// names an existing draft being continued; its rows are replaced.
 export async function addMbpRequest(formData: FormData) {
   const session = await requireAccess("/mbp");
+  const asDraft = formData.get("intent") === "draft";
+  const existingDraft = String(formData.get("draftKey") ?? "").trim() || null;
 
   const projectTitle = String(formData.get("projectTitle") ?? "").trim();
   const siteName = String(formData.get("siteName") ?? "").trim() || null;
   let requesterName = String(formData.get("requesterName") ?? "").trim();
-  if (!projectTitle) throw new UserError("Nama project wajib diisi.");
+  if (!projectTitle && !asDraft) throw new UserError("Nama project wajib diisi.");
 
   // A field employee's own account can only ever request as themselves —
   // re-derive from their linked Employee server-side rather than trusting
@@ -54,7 +68,27 @@ export async function addMbpRequest(formData: FormData) {
   }
   if (rows.length === 0) throw new UserError("Minimal 1 barang wajib diisi.");
 
+  if (existingDraft) {
+    const mine = await db.mbpRequest.count({ where: { draftKey: existingDraft, status: "draft", createdById: session.user.id } });
+    if (mine === 0) throw new UserError("Draft tidak ditemukan atau sudah diajukan.");
+  }
+
+  if (asDraft) {
+    const draftKey = existingDraft ?? randomUUID();
+    await db.$transaction([
+      db.mbpRequest.deleteMany({ where: { draftKey, status: "draft", createdById: session.user.id } }),
+      db.mbpRequest.createMany({
+        data: rows.map((r) => ({ ...r, status: "draft", draftKey, projectTitle, requesterName, siteName, createdById: session.user.id })),
+      }),
+    ]);
+    revalidatePath("/mbp");
+    return null;
+  }
+
   const reqNo = await db.$transaction(async (tx) => {
+    if (existingDraft) {
+      await tx.mbpRequest.deleteMany({ where: { draftKey: existingDraft, status: "draft", createdById: session.user.id } });
+    }
     // One at a time, so two people saving together can't get the same number.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(7101)`;
     const no = await nextRequestNo(tx);
@@ -446,7 +480,8 @@ export async function fetchMbpRequests() {
   const session = await requireAccess("/mbp");
 
   const isEmployee = session.user.role === "EMPLOYEE";
-  const where = isEmployee ? { createdById: session.user.id } : {};
+  // someone's unsubmitted draft is only ever visible to that person
+  const where = isEmployee ? { createdById: session.user.id } : mbpRequestVisibleTo(session.user.id);
   const rows = await db.mbpRequest.findMany({ where, orderBy: { createdAt: "desc" } });
   return isEmployee ? rows.map((r) => ({ ...r, cost: 0 })) : rows;
 }

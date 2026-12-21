@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { rejectMbpRequests } from "@/app/(app)/mbp/actions";
+import { rejectMbpRequests, deleteMbpRequestDraft } from "@/app/(app)/mbp/actions";
 import { formatActionError } from "@/lib/errors";
 import { BASE_PATH } from "@/lib/basePath";
 import { SortableTh, useSortableRows } from "@/components/SortableHeader";
@@ -22,10 +22,32 @@ type RequestRow = {
   createdAt: Date;
   reqNo?: string | null;
   projectTitle?: string | null;
+  draftKey?: string | null;
 };
 
-const STATUS_TAG: Record<string, string> = { menunggu: "tag tag-outline", disetujui: "tag tag-accent", ditolak: "tag tag-danger" };
-const STATUS_LABEL: Record<string, string> = { menunggu: "Menunggu", disetujui: "Disetujui", ditolak: "Ditolak" };
+const STATUS_TAG: Record<string, string> = { draft: "tag tag-outline", menunggu: "tag tag-outline", disetujui: "tag tag-accent", ditolak: "tag tag-danger" };
+const STATUS_LABEL: Record<string, string> = { draft: "Draft", menunggu: "Menunggu", disetujui: "Disetujui", ditolak: "Ditolak" };
+
+function DeleteDraftButton({ draftKey, onChanged }: { draftKey: string; onChanged?: () => void }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return (
+    <button
+      type="button"
+      className="btn btn-ghost"
+      disabled={pending}
+      onClick={() => {
+        if (!window.confirm("Hapus draft ini?")) return;
+        start(async () => {
+          try { await deleteMbpRequestDraft(draftKey); } catch (err) { window.alert(formatActionError(err)); return; }
+          if (onChanged) onChanged(); else router.refresh();
+        });
+      }}
+    >
+      Hapus
+    </button>
+  );
+}
 
 // ACC no longer happens here — pulling a request into an MBP (see
 // CreateMbpDialog) is what approves it now. This table only offers Tolak,
@@ -88,19 +110,20 @@ function RejectButton({ ids, onChanged }: { ids: string[]; onChanged?: () => voi
 // One line per request form (all its items listed together), no prices —
 // the real prices are filled in later, in the MBP itself.
 function GroupedRequestList({
-  requests, office, onChanged, renderActions,
+  requests, office, onChanged, renderActions, renderDraft,
 }: {
+  renderDraft?: (rows: RequestRow[]) => React.ReactNode;
   requests: RequestRow[]; office: boolean; onChanged?: () => void;
   renderActions?: (rows: RequestRow[]) => React.ReactNode;
 }) {
   const byKey = new Map<string, RequestRow[]>();
   for (const r of requests) {
-    const key = r.reqNo ?? r.id;
+    const key = r.reqNo ?? r.draftKey ?? r.id;
     byKey.set(key, [...(byKey.get(key) ?? []), r]);
   }
   const groups = [...byKey.entries()].map(([key, rows]) => {
     const waiting = rows.filter((r) => r.status === "menunggu");
-    const status = waiting.length > 0 ? "menunggu" : rows.every((r) => r.status === "ditolak") ? "ditolak" : "disetujui";
+    const status = rows.every((r) => r.status === "draft") ? "draft" : waiting.length > 0 ? "menunggu" : rows.every((r) => r.status === "ditolak") ? "ditolak" : "disetujui";
     return { key, rows, waiting, status, first: rows[0] };
   });
   const { sorted, sortKey, sortDir, toggleSort } = useSortableRows(groups, (g, k) => {
@@ -157,7 +180,14 @@ function GroupedRequestList({
                 <td>{first.decisionNote || <span className="text-muted">-</span>}</td>
                 <td>
                   <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)", whiteSpace: "nowrap" }}>
-                    <a href={`${BASE_PATH}/print/requisition/${first.id}`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">Cetak form</a>
+                    {status === "draft" && first.draftKey ? (
+                      <>
+                        {renderDraft?.(rows)}
+                        <DeleteDraftButton draftKey={first.draftKey} onChanged={onChanged} />
+                      </>
+                    ) : (
+                      <a href={`${BASE_PATH}/print/requisition/${first.id}`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">Cetak form</a>
+                    )}
                     {office && waiting.length > 0 && renderActions?.(waiting)}
                     {office && waiting.length > 0 && <RejectButton ids={waiting.map((r) => r.id)} onChanged={onChanged} />}
                   </span>
@@ -172,13 +202,15 @@ function GroupedRequestList({
 }
 
 export function MbpRequestTable({
-  requests, showDecisions = true, hideCost = false, onChanged, renderActions,
+  requests, showDecisions = true, hideCost = false, onChanged, renderActions, renderDraft,
 }: {
   requests: RequestRow[]; showDecisions?: boolean; hideCost?: boolean; onChanged?: () => void;
   renderActions?: (rows: RequestRow[]) => React.ReactNode;
+  // a draft (only ever its creator's own) — continue it
+  renderDraft?: (rows: RequestRow[]) => React.ReactNode;
 }) {
   if (requests.length === 0) {
     return <p style={{ fontSize: 13, opacity: 0.6 }}>Belum ada permintaan barang.</p>;
   }
-  return <GroupedRequestList requests={requests} office={showDecisions && !hideCost} onChanged={onChanged} renderActions={renderActions} />;
+  return <GroupedRequestList requests={requests} office={showDecisions && !hideCost} onChanged={onChanged} renderActions={renderActions} renderDraft={renderDraft} />;
 }
