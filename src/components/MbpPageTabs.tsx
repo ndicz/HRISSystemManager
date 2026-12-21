@@ -108,6 +108,8 @@ export function MbpPageTabs({
             {TAB_LABEL[t]}
           </label>
         ))}
+        {/* the overall rugi laba is for ADMIN only — its own page */}
+        {side === "all" && <Link className="seg-opt" href="/mbp/laporan">Laporan</Link>}
       </div>}
 
       {tab === "permintaan" && draftMbps.length > 0 && (
