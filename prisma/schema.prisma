@@ -643,6 +643,7 @@ model Mbp {
   discountKind     String       @default("percent") // diskon under the tax: percent | amount
   discountValue    Float        @default(0)
   priceAccAt       DateTime? // harga penawaran di-ACC Marketing — baru boleh dicetak
+  priceDraftAt     DateTime? // harga penawaran disimpan sebagai draft (belum ACC)
   companyKey       String? // perusahaan pada kop penawaran (lib/companies), dipilih saat ACC pertama
   isDraft          Boolean      @default(false) // MBP disimpan sebagai draft: belum bernomor, belum masuk Penawaran
   reqNo            String? // nomor request sumber (RQ.WSP.xxx), diturunkan dari request yang ditarik

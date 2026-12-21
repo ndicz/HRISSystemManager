@@ -5,7 +5,7 @@ import { mbpBudgetOf, penawaranBudgetOf } from "@/lib/mbpValue";
 
 // same wording as the Penawaran table
 const STATUS_LABEL: Record<string, string> = {
-  draft: "Draft", terkirim: "Terkirim", disetujui_klien: "Berhasil", ditolak_klien: "Gagal", dibatalkan: "Dibatalkan",
+  draft: "Belum dikirim", terkirim: "Terkirim", disetujui_klien: "Berhasil", ditolak_klien: "Gagal", dibatalkan: "Dibatalkan",
 };
 import { companyOf } from "@/lib/companies";
 

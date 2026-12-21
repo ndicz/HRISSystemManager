@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { markMbpWon, rejectMbpByClient, convertMbpToInvoice } from "@/app/(app)/mbp/actions";
 import { formatRp } from "@/lib/payroll";
@@ -25,7 +26,7 @@ type MbpRow = {
   status: string;
   invoiceBjId: string | null;
   items: { id?: string; sourceRequestId?: string | null; desc: string; spec?: string | null; unit?: string | null; note?: string | null; otherCost?: number; qty: number; cost: number; price: number }[];
-  ongkir?: number; dllPercent?: number; extraCosts?: unknown; discountKind?: string; discountValue?: number; priceAccAt?: Date | null; companyKey?: string | null; isDraft?: boolean; reqNo?: string | null;
+  ongkir?: number; dllPercent?: number; extraCosts?: unknown; discountKind?: string; discountValue?: number; priceAccAt?: Date | null; priceDraftAt?: Date | null; companyKey?: string | null; isDraft?: boolean; reqNo?: string | null;
 };
 
 const STATUS_TAG: Record<string, string> = {
@@ -36,7 +37,7 @@ const STATUS_TAG: Record<string, string> = {
   dibatalkan: "tag tag-danger",
 };
 const STATUS_LABEL: Record<string, string> = {
-  draft: "Draft",
+  draft: "Belum dikirim",
   terkirim: "Terkirim",
   disetujui_klien: "Berhasil",
   ditolak_klien: "Gagal",
@@ -75,6 +76,7 @@ function RowActions({ mbp, onChanged }: { mbp: MbpRow; onChanged?: () => void })
 
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap" }}>
+      <Link className="btn btn-ghost" href={`/mbp/${mbp.id}`}>Detail</Link>
       {/* no separate Edit — "Cek & ACC harga" is where a created MBP is changed */}
       {canEdit && <MbpPriceDialog mbp={mbp} onSuccess={onChanged} />}
       {acc ? (
@@ -145,7 +147,7 @@ export function MbpTable({ mbps, onChanged }: { mbps: MbpRow[]; onChanged?: () =
           {sorted.map(({ m, v, total }) => {
             return (
             <tr key={m.id}>
-              <td>{m.mbpNo}</td>
+              <td><Link href={`/mbp/${m.id}`} style={{ fontWeight: 600 }}>{m.mbpNo}</Link></td>
               <td>{m.clientName}</td>
               <td className="text-muted">{m.date.toLocaleDateString("id-ID")}</td>
               <td className="text-muted">{m.jobTitle || "-"}</td>
@@ -159,7 +161,7 @@ export function MbpTable({ mbps, onChanged }: { mbps: MbpRow[]; onChanged?: () =
               <td>
                 <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
                   <span className={STATUS_TAG[m.status]}>{STATUS_LABEL[m.status]}</span>
-                  {!m.priceAccAt && m.status !== "dibatalkan" && <span className="tag tag-outline">Belum ACC</span>}
+                  {!m.priceAccAt && m.status !== "dibatalkan" && <span className="tag tag-outline">{m.priceDraftAt ? "Draft penawaran" : "Belum ACC"}</span>}
                 </span>
               </td>
               <td><RowActions mbp={m} onChanged={onChanged} /></td>
