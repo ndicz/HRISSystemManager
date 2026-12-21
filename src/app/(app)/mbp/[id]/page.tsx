@@ -5,8 +5,7 @@ import { requirePageAccess } from "@/lib/authz";
 import { formatRp } from "@/lib/payroll";
 import { mbpBudgetOf, penawaranBudgetOf, extraCostLabel } from "@/lib/mbpValue";
 import { companyOf } from "@/lib/companies";
-import { BASE_PATH } from "@/lib/basePath";
-import { MbpPriceDialog } from "@/components/MbpPriceDialog";
+import { MbpDetailActions, MbpDraftActions } from "@/components/MbpDetailActions";
 
 const STATUS_LABEL: Record<string, string> = {
   draft: "Belum dikirim", terkirim: "Terkirim", disetujui_klien: "Berhasil", ditolak_klien: "Gagal", dibatalkan: "Dibatalkan",
@@ -32,7 +31,17 @@ export default async function MbpDetailPage({ params, searchParams }: { params: 
   const acc = !!mbp.priceAccAt;
   const laba = pen.afterDiscount - cost.grand;
   const reqNos = [...new Set(mbp.requests.map((r) => r.reqNo).filter(Boolean))];
-  const editable = !mbp.isDraft && mbp.status !== "dibatalkan" && !mbp.invoiceBjId;
+  const row = {
+    ...mbp,
+    clientName: mbp.client?.name ?? mbp.clientNameManual ?? "-",
+    items: mbp.items.map((i) => ({ ...i, price: i.price ?? 0, cost: i.cost ?? 0 })),
+  };
+  const [clients, sites] = mbp.isDraft
+    ? await Promise.all([
+      db.client.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+      db.site.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
+    ])
+    : [[], []];
   const right = { textAlign: "right" } as const;
 
   const info: [string, React.ReactNode][] = [
@@ -57,11 +66,9 @@ export default async function MbpDetailPage({ params, searchParams }: { params: 
           <h1 style={{ margin: 0 }}>Detail {fromPenawaran ? "penawaran" : "MBP"} {mbp.isDraft ? "(draft)" : mbp.mbpNo}</h1>
         </div>
         <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
-          {editable && (
-            <MbpPriceDialog mbp={{ ...mbp, items: mbp.items.map((i) => ({ ...i, price: i.price ?? 0, cost: i.cost ?? 0 })) }} />
-          )}
-          <a className="btn btn-ghost" href={`${BASE_PATH}/print/mbp-budget/${mbp.id}`} target="_blank" rel="noopener noreferrer">Cetak MBP</a>
-          {acc && <a className="btn btn-ghost" href={`${BASE_PATH}/print/mbp/${mbp.id}`} target="_blank" rel="noopener noreferrer">Cetak penawaran</a>}
+          {mbp.isDraft
+            ? <MbpDraftActions mbp={row} clients={clients} siteNames={sites.map((x) => x.name)} />
+            : <MbpDetailActions mbp={row} />}
         </div>
       </div>
 

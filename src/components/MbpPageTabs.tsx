@@ -1,13 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { formatRp } from "@/lib/payroll";
 import { BASE_PATH } from "@/lib/basePath";
 import { MBP_STATUS_NOT_COUNTED, mbpDocValues, penawaranBudgetOf } from "@/lib/mbpValue";
-import { fetchMbpRequests, fetchMbps, deleteMbpDraft } from "@/app/(app)/mbp/actions";
-import { formatActionError } from "@/lib/errors";
+import { fetchMbpRequests, fetchMbps } from "@/app/(app)/mbp/actions";
 import { MbpRequestForm, draftOf } from "@/components/MbpRequestForm";
 import { MbpRequestTable } from "@/components/MbpRequestTable";
 import { CreateMbpDialog } from "@/components/CreateMbpDialog";
@@ -117,8 +116,6 @@ export function MbpPageTabs({
                     <td>
                       <span style={{ display: "inline-flex", gap: "var(--space-2)" }}>
                         <Link className="btn btn-ghost" href={`/mbp/${m.id}?from=mbp`}>Detail</Link>
-                        <CreateMbpDialog clients={clients} siteNames={siteNames} pendingRequests={availableForMbp} onSuccess={refreshAll} draft={m} triggerLabel="Lanjutkan" />
-                        <DeleteMbpDraftButton id={m.id} onDone={refreshAll} />
                       </span>
                     </td>
                   </tr>
@@ -152,32 +149,12 @@ export function MbpPageTabs({
             <div className="card-kicker">Penawaran</div>
             <CreateMbpDialog clients={clients} siteNames={siteNames} pendingRequests={availableForMbp} onSuccess={refreshAll} />
           </div>
-          <MbpTable mbps={realMbps} onChanged={refreshAll} />
+          <MbpTable mbps={realMbps} />
         </div>
       )}
 
       <ExportCsvCard />
     </div>
-  );
-}
-
-function DeleteMbpDraftButton({ id, onDone }: { id: string; onDone: () => void }) {
-  const [pending, start] = useTransition();
-  return (
-    <button
-      type="button"
-      className="btn btn-ghost"
-      disabled={pending}
-      onClick={() => {
-        if (!window.confirm("Hapus draft MBP ini? Request-nya kembali ke daftar.")) return;
-        start(async () => {
-          try { await deleteMbpDraft(id); } catch (err) { window.alert(formatActionError(err)); return; }
-          onDone();
-        });
-      }}
-    >
-      Hapus
-    </button>
   );
 }
 
