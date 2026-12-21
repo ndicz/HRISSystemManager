@@ -4,8 +4,8 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { updateMbp } from "@/app/(app)/mbp/actions";
 import { findOrCreateClientByName } from "@/app/(app)/klien/actions";
-import { parseExtraCosts, type MbpExtraCost } from "@/lib/mbpValue";
-import { MbpCostSection } from "@/components/MbpCostSection";
+import { parseExtraCosts } from "@/lib/mbpValue";
+import { MbpCostSection, keyedExtras, type MbpExtraRow } from "@/components/MbpCostSection";
 import { MbpItemRows, type MbpItemRow } from "@/components/MbpItemRows";
 import { ClientCombobox, type ClientOption } from "@/components/ClientCombobox";
 import { formatActionError } from "@/lib/errors";
@@ -73,11 +73,12 @@ export function EditMbpDialog({ mbp, clients, siteNames, pendingRequests, onSucc
   const fromRequest = !!mbp.reqNo || rows.some((r) => r.sourceRequestId);
   const checkedRequestIds = new Set(rows.map((r) => r.sourceRequestId).filter(Boolean));
 
-  const [ongkir, setOngkir] = useState(mbp.ongkir ?? 0);
-  // the older single DLL % becomes the first biaya lain-lain line
-  const [extras, setExtras] = useState<(MbpExtraCost & { key: number })[]>(() =>
-    [...((mbp.dllPercent ?? 0) > 0 ? [{ label: "DLL", percent: mbp.dllPercent ?? 0 }] : []), ...parseExtraCosts(mbp.extraCosts)]
-      .map((x, k) => ({ ...x, key: k + 1 })));
+  // the older fixed Ongkir / DLL % become the first biaya lain-lain lines
+  const [extras, setExtras] = useState<MbpExtraRow[]>(() => keyedExtras([
+    ...((mbp.ongkir ?? 0) > 0 ? [{ label: "Ongkir", kind: "amount" as const, value: mbp.ongkir ?? 0 }] : []),
+    ...((mbp.dllPercent ?? 0) > 0 ? [{ label: "DLL", kind: "percent" as const, value: mbp.dllPercent ?? 0 }] : []),
+    ...parseExtraCosts(mbp.extraCosts),
+  ]));
   const [withPpn, setWithPpn] = useState(mbp.withPpn);
   const [ppnPercent, setPpnPercent] = useState(mbp.ppnPercent);
 
@@ -161,7 +162,6 @@ export function EditMbpDialog({ mbp, clients, siteNames, pendingRequests, onSucc
 
               <MbpCostSection
                 rows={rows}
-                ongkir={ongkir} setOngkir={setOngkir}
                 extras={extras} setExtras={setExtras}
                 withPpn={withPpn} setWithPpn={setWithPpn}
                 ppnPercent={ppnPercent} setPpnPercent={setPpnPercent}
