@@ -1,11 +1,15 @@
 /* Industry — design-system tokens and component classes, ported from the
    approved prototype (styles.css). This file is the source of truth for
    the app's look; retune tokens here. */
-@import url('https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;700&family=Barlow+Condensed:wght@400;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@400;600;700&display=swap');
 @import "tailwindcss";
 
 :root {
-  --color-bg: #f3f1ee;
+  --color-bg: #f4f2ef;
+  --color-line: #e7e2db;
+  /* the slate side menu */
+  --color-rail: #252e33;
+  --color-rail-text: #d7dee1;
   --color-surface: #e8e4de;
   --color-text: #1d1f20;
   --color-accent: oklch(58% 0.17 48);
@@ -75,14 +79,7 @@
 }
 
 body {
-  /* A very faint accent-tinted wash instead of one flat grey — subtle
-     enough not to read as "colored," just enough to stop every page
-     looking like the exact same solid slab. */
-  background:
-    radial-gradient(1100px 520px at 100% -8%, color-mix(in srgb, var(--color-accent) 6%, transparent), transparent 60%),
-    radial-gradient(900px 460px at -6% 100%, color-mix(in srgb, var(--color-accent-2) 5%, transparent), transparent 55%),
-    var(--color-bg);
-  background-attachment: fixed;
+  background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-body);
   margin: 0;
@@ -97,8 +94,8 @@ h1, h2, h3, h4, h5, h6 {
 h1 { font-size: 42px; }
 /* In-app page titles: smaller than the display h1 so the data below starts
    higher on the screen. */
-.app-content .page-header h1 { font-size: 30px; }
-.app-content .page-header p { font-size: 14px; }
+.app-content .page-header h1 { font-size: 34px; font-weight: 700; }
+.app-content .page-header p { font-size: 15px; }
 h2 { font-size: 32px; }
 h3 { font-size: 25px; }
 h4 { font-size: 20px; }
@@ -120,16 +117,16 @@ img { display: block; max-width: 100%; }
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   cursor: pointer; text-decoration: none;
   font-family: var(--font-heading); font-weight: var(--font-heading-weight);
-  font-size: 14px; line-height: 1.2; color: var(--color-text);
-  background: transparent; border: 1px solid transparent;
+  font-size: 15.5px; line-height: 1.2; color: var(--color-text);
+  min-height: 38px; background: transparent; border: 1px solid transparent;
   padding: var(--space-2) calc(var(--space-3) * 1.2);
   border-radius: var(--radius-md);
   transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, transform 0.1s ease;
 }
 .btn svg { display: block; }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.btn-primary { background: var(--color-accent); color: #fff; box-shadow: 0 2px 8px color-mix(in srgb, var(--color-accent) 35%, transparent); }
-.btn-primary:hover { background: var(--color-accent-600); box-shadow: 0 4px 14px color-mix(in srgb, var(--color-accent) 45%, transparent); transform: translateY(-1px); }
+.btn-primary { background: var(--color-accent); color: #fff; }
+.btn-primary:hover { background: var(--color-accent-700); }
 .btn-secondary { background: #fff; color: var(--color-text); border-color: var(--color-divider); }
 .btn-secondary:hover { background: var(--color-neutral-100); border-color: color-mix(in srgb, var(--color-text) 24%, transparent); }
 .btn-ghost { color: var(--color-accent-700); padding-inline: var(--space-1); background: transparent; }
@@ -142,7 +139,7 @@ img { display: block; max-width: 100%; }
   border: 1px solid color-mix(in srgb, var(--color-accent) 20%, transparent);
 }
 .attention-item:hover { background: color-mix(in srgb, var(--color-accent) 13%, transparent); }
-.btn-sm { min-height: 28px; padding: 2px 10px; font-size: 12px; }
+.btn-sm { min-height: 30px; padding: 2px 10px; font-size: 12px; }
 
 /* Short explanatory note (what a mode means, why a button is disabled) —
    kept visually quiet so it doesn't compete with the data around it. */
@@ -157,7 +154,7 @@ img { display: block; max-width: 100%; }
 .info-note-close { margin-left: auto; flex-shrink: 0; background: none; border: none; cursor: pointer; color: inherit; font-size: 14px; line-height: 1; padding: 0 2px; }
 
 .field { min-width: 0; }
-.field > label { display: block; font-size: 12px; margin-bottom: 5px; color: color-mix(in srgb, var(--color-text) 70%, transparent); }
+.field > label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 5px; color: color-mix(in srgb, var(--color-text) 70%, transparent); }
 .input {
   /* Browsers give <input>/<select> a built-in min-content width (~170-190px)
      regardless of what's actually in them, and flex/grid items don't shrink
@@ -165,38 +162,38 @@ img { display: block; max-width: 100%; }
      lands inside a multi-column grid or flex row could force that whole
      row wider than its container, pushing content off the side of a dialog
      no matter how wide the dialog itself is set. */
-  min-width: 0; width: 100%; min-height: 36px; padding: 6px 10px; font: inherit;
+  min-width: 0; width: 100%; min-height: 40px; padding: 7px 12px; font: inherit;
   font-size: 14px; color: var(--color-text); caret-color: var(--color-accent);
-  background: #fff; border: 1px solid var(--color-divider); border-radius: var(--radius-md);
+  background: #fff; border: 1px solid var(--color-divider); border-radius: 10px;
   transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
-.input::placeholder { color: color-mix(in srgb, var(--color-text) 82%, transparent); opacity: 1; }
+.input::placeholder { color: color-mix(in srgb, var(--color-text) 55%, transparent); opacity: 1; }
 .input:hover { border-color: color-mix(in srgb, var(--color-text) 26%, transparent); }
 .input:focus-visible { border-color: var(--color-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 22%, transparent); outline: none; }
 .seg { display: inline-flex; overflow: hidden; border: 1px solid var(--color-divider); background: #fff; border-radius: var(--radius-md); }
-.seg-opt { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; font-size: 13px; cursor: pointer; transition: background-color 0.14s ease, color 0.14s ease; }
+.seg-opt { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; font-size: 14px; cursor: pointer; transition: background-color 0.14s ease, color 0.14s ease; }
 .seg-opt + .seg-opt { border-left: 1px solid var(--color-divider); }
 .seg-opt:has(input:checked) { background: var(--color-accent); color: #fff; }
 .seg-opt input { position: absolute; opacity: 0; width: 0; height: 0; }
 
 .card {
-  display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3);
-  border-radius: var(--radius-md); background: #fff;
-  border: 1px solid color-mix(in srgb, var(--color-text) 6%, transparent);
-  box-shadow: var(--shadow-sm);
-  transition: box-shadow 0.16s ease, border-color 0.16s ease;
+  display: flex; flex-direction: column; gap: var(--space-2); padding: 18px 20px;
+  border-radius: 16px; background: #fff;
+  border: 1px solid var(--color-line);
 }
 /* No transform here: a hover transform on .card makes it the CSS containing
    block for any position:fixed descendant (e.g. a dialog opened from a
    button inside this card), which breaks the dialog's full-viewport
    backdrop — it collapses to the card's own box instead of covering the
    screen. */
-.card:hover { box-shadow: var(--shadow-md); border-color: color-mix(in srgb, var(--color-text) 10%, transparent); }
-.card-kicker { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-accent-700); font-weight: 600; }
-.card-title { font-family: var(--font-heading); font-weight: var(--font-heading-weight); font-size: 17px; line-height: 1.2; }
+.card-kicker { font-size: 14px; line-height: 1.35; color: var(--color-neutral-800); font-weight: 600; }
+.card-title { font-family: var(--font-heading); font-weight: var(--font-heading-weight); font-size: 18px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+/* summary figures: a label with its number right under it. !important
+   because several pages still set a smaller size inline. */
+.card > .card-kicker:first-child + .card-title { font-family: var(--font-heading); font-weight: 700; font-size: clamp(21px, 2vw, 28px) !important; line-height: 1.15; overflow-wrap: anywhere; }
 .card-body { margin: 0; font-size: 13px; opacity: 0.8; flex: 1; }
 
-.tag { display: inline-flex; align-items: center; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; padding: 3px 10px; border-radius: calc(var(--radius-md) * 0.75); }
+.tag { display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
 .tag-accent { background: var(--color-accent-100); color: var(--color-accent-800); }
 .tag-neutral { background: var(--color-neutral-100); color: var(--color-neutral-800); }
 .tag-outline { border: 1px solid var(--color-accent); color: var(--color-accent-700); }
@@ -227,6 +224,7 @@ img { display: block; max-width: 100%; }
   max-height: 65vh;
   border-collapse: collapse;
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
   display: block;
   overflow: auto;
   -webkit-overflow-scrolling: touch;
@@ -240,14 +238,14 @@ img { display: block; max-width: 100%; }
   background-attachment: local, local, scroll, scroll;
 }
 .table th {
-  text-align: left; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
-  color: color-mix(in srgb, var(--color-text) 60%, transparent); padding: var(--space-2);
-  border-bottom: 1px solid var(--color-divider); white-space: nowrap;
+  text-align: left; font-size: 13px; font-weight: 600;
+  color: var(--color-neutral-700); padding: 10px;
+  border-bottom: 1px solid #d6d0c7; white-space: nowrap;
   /* Sticks to the top of .table's own scroll box (see .table's comment) —
      needs an opaque background since rows scroll underneath it. */
   position: sticky; top: 0; z-index: 1; background: #fff;
 }
-.table td { padding: var(--space-2); border-bottom: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent); white-space: nowrap; }
+.table td { padding: 11px 10px; border-bottom: 1px solid #ece8e2; white-space: nowrap; }
 /* Status/action column pinned to the right edge of a wide table, so the
    buttons stay in view while the rest of the row scrolls under it. */
 .table .col-actions { position: sticky; right: 0; background: #fff; box-shadow: -10px 0 10px -10px color-mix(in srgb, var(--color-text) 25%, transparent); }
@@ -296,8 +294,8 @@ img { display: block; max-width: 100%; }
    content off the dialog's edge — reset it here so dialogs always wrap
    normally regardless of what table row they happen to be mounted under. */
 .dialog-backdrop { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--space-4); background: color-mix(in srgb, var(--color-neutral-900) 55%, transparent); backdrop-filter: blur(2px); z-index: 50; white-space: normal; }
-.dialog { width: min(440px, 100%); display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-lg); background: var(--color-surface); border: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent); box-shadow: var(--shadow-lg); max-height: calc(100dvh - var(--space-8)); overflow-y: auto; }
-.dialog-title { font-family: var(--font-heading); font-weight: var(--font-heading-weight); font-size: 20px; }
+.dialog { --color-surface: #fff; width: min(440px, 100%); display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-lg); background: var(--color-surface); border: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent); box-shadow: var(--shadow-lg); max-height: calc(100dvh - var(--space-8)); overflow-y: auto; }
+.dialog-title { font-family: var(--font-heading); font-weight: 700; font-size: 23px; line-height: 1.2; }
 .dialog-body { font-size: 14px; opacity: 0.85; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
 /* Long dialogs (many item rows) scroll their content only: the title stays
@@ -359,13 +357,13 @@ img { display: block; max-width: 100%; }
 
 /* App shell */
 .app-shell { display: flex; min-height: 100vh; background: var(--color-bg); }
-.app-content { flex: 1; min-width: 0; padding: var(--space-6) var(--space-8) var(--space-8); }
+.app-content { flex: 1; min-width: 0; padding: 26px 32px 40px; }
 
 .sidebar {
-  width: 224px;
+  width: 232px;
   flex-shrink: 0;
-  background: var(--color-surface);
-  border-right: 1px solid var(--color-divider);
+  background: var(--color-rail);
+  color: var(--color-rail-text);
   display: flex;
   flex-direction: column;
   padding: var(--space-6) var(--space-4);
@@ -383,6 +381,18 @@ img { display: block; max-width: 100%; }
   opacity: 0;
   transition: opacity 0.2s ease;
 }
+
+/* text, buttons and focus rings on the slate menu */
+.sidebar .nav-item { color: var(--color-rail-text); }
+.sidebar .nav-item:hover { background: rgb(255 255 255 / 0.08); color: #fff; }
+.sidebar .nav-item.active { background: var(--color-accent); border-color: transparent; color: #fff; }
+.sidebar .nav-item.active .nav-item-icon { color: #fff; }
+.sidebar .nav-item.active .nav-badge { background: #fff; color: var(--color-accent-800); }
+.sidebar .text-muted { color: #9fadb3; }
+.sidebar .btn-secondary { background: transparent; color: #fff; border-color: rgb(255 255 255 / 0.24); }
+.sidebar .btn-secondary:hover { background: rgb(255 255 255 / 0.08); }
+.sidebar { --color-accent-700: var(--color-accent-400); }
+.sidebar :focus-visible { outline-color: #fff; }
 
 .nav-item-icon { display: inline-flex; flex-shrink: 0; opacity: 0.65; }
 .nav-item.active .nav-item-icon { opacity: 1; color: var(--color-accent-700); }
@@ -416,8 +426,8 @@ img { display: block; max-width: 100%; }
     left: 0;
     right: 0;
     z-index: 40;
-    background: var(--color-surface);
-    border-bottom: 1px solid var(--color-divider);
+    background: #fff;
+    border-bottom: 1px solid var(--color-line);
     padding: calc(var(--space-3) + env(safe-area-inset-top)) var(--space-4) var(--space-3);
     box-shadow: 0 1px 0 color-mix(in srgb, var(--color-text) 4%, transparent);
   }
@@ -433,6 +443,7 @@ img { display: block; max-width: 100%; }
     transform: translateX(-100%);
     transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
     box-shadow: var(--shadow-lg);
+    overscroll-behavior: contain;
     padding-top: calc(var(--space-6) + env(safe-area-inset-top));
     padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
     border-right: none;
@@ -482,6 +493,10 @@ img { display: block; max-width: 100%; }
 }
 
 @media (max-width: 640px) {
+  .card { padding: 14px; }
+  /* wrapped tab rows fill the width evenly */
+  .seg { flex-wrap: wrap; max-width: 100%; }
+  .seg-opt { flex: 1 0 auto; justify-content: center; box-shadow: 0 0 0 0.5px var(--color-divider); }
   h1 { font-size: 28px; }
   h2 { font-size: 22px; }
   h3 { font-size: 19px; }

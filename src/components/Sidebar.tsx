@@ -240,11 +240,9 @@ function NavGroupSection({ group, items, pathname, badgeCounts, onNavigate }: { 
           border: "none",
           cursor: "pointer",
           padding: "4px 8px",
-          fontSize: 11,
+          fontSize: 13,
           fontWeight: 600,
-          letterSpacing: "0.05em",
-          textTransform: "uppercase",
-          opacity: 0.5,
+          opacity: 0.6,
         }}
       >
         {GROUP_LABEL[group]}

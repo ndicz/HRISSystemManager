@@ -79,7 +79,7 @@ export function LoginForm() {
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-md bg-neutral-900 py-2 text-sm font-medium text-white disabled:opacity-50"
+        className="btn btn-primary w-full"
       >
         {pending ? "Memproses…" : isCodeStep ? "Verifikasi" : "Masuk"}
       </button>
