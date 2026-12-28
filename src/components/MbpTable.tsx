@@ -121,10 +121,10 @@ export function MbpTable({ mbps, costOnly = false }: { mbps: MbpRow[]; costOnly?
                 {m.priceAccAt ? formatRp(v.laba) : <span className="text-muted">&mdash;</span>}
               </td>}
               <td>
-                <span style={{ display: "inline-flex", gap: 4, flexWrap: "wrap" }}>
-                  <span className={mbpStatusOf(m).tag}>{mbpStatusOf(m).label}</span>
-                  {!m.priceAccAt && m.status !== "dibatalkan" && <span className="tag tag-outline">{m.priceDraftAt ? "Draft penawaran" : "Belum ACC"}</span>}
-                </span>
+                {/* one status only: before the prices are ACC'd that is what matters */}
+                {!m.priceAccAt && m.status !== "dibatalkan"
+                  ? <span className="tag tag-outline">{m.priceDraftAt ? "Draft penawaran" : "Belum ACC"}</span>
+                  : <span className={mbpStatusOf(m).tag}>{mbpStatusOf(m).label}</span>}
               </td>
               <td><Link className="btn btn-ghost" href={`/mbp/${m.id}?from=${from}`}>Detail</Link></td>
             </tr>
