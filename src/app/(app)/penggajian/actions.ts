@@ -4,9 +4,10 @@ import { UserError } from "@/lib/userError";
 import { db } from "@/lib/db";
 import { requireAccess } from "@/lib/authz";
 import { revalidatePath } from "next/cache";
-import { computeThr, computeMonthlyPayroll, resolvePayrollRate, resolveOvertimeDays, resolveAssignments, payrollPeriodKey, payrollPeriodRange } from "@/lib/payroll";
+import { computeThr, computeMonthlyPayroll, payrollAttendanceTally, resolvePayrollRate, resolveOvertimeDays, resolveAssignments, payrollPeriodKey, payrollPeriodRange } from "@/lib/payroll";
 import { mapLimit } from "@/lib/concurrency";
 import { assertPeriodOpen } from "@/lib/periodLock";
+import { ymdWib } from "@/lib/dates";
 
 // Audit trail writes are best-effort — losing one to a transient DB hiccup
 // should never block, or silently half-complete, the actual mutation it's
@@ -36,7 +37,7 @@ export async function bayarThr(employeeId: string): Promise<{ error?: string }> 
   const session = await requireAccess("/penggajian");
 
   try {
-    const year = new Date().getFullYear();
+    const year = Number(ymdWib(new Date()).slice(0, 4));
     const emp = await db.employee.findUnique({ where: { id: employeeId }, include: { salaryComponents: true, thrPayments: { where: { year } } } });
     if (!emp) return { error: "Karyawan tidak ditemukan." };
     if (emp.thrPayments.length > 0) return { error: `THR ${emp.name} untuk tahun ${year} sudah dibayar.` };
@@ -178,11 +179,19 @@ export async function bayarGaji(employeeIds: string[], period: string) {
           return;
         }
 
+        if (!existingEntry && payrollAttendanceTally(emp.attendance, period).workDays === 0) {
+          failed.push({ name: emp.name, reason: "Belum ada absensi untuk periode ini." });
+          return;
+        }
         const rate = resolvePayrollRate(rates, period, emp.siteId);
         const overtimeDays = resolveOvertimeDays(emp.overtimeDays, period);
         const assignments = resolveAssignments(emp.assignments, period);
         const p = computeMonthlyPayroll(emp, emp.salaryComponents, emp.attendance, period, { rate, entry: existingEntry, overtimeDays, assignments, latenessBrackets: brackets, site: emp.site, position: emp.position });
 
+        if (p.total <= 0) {
+          failed.push({ name: emp.name, reason: "Total gaji Rp0 atau minus — periksa potongan, kasbon, dan absensinya dulu." });
+          return;
+        }
         // Claim the entry first (paid: false → true) so that of two
         // concurrent "Bayar Gaji" runs only one posts this person's gaji to
         // Kas; the loser sees count 0 and counts them as skipped.

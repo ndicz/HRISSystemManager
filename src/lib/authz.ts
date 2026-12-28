@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { canAccess, type Role } from "@/lib/rbac";
+import { canAccess, mbpRoleOf, type Role } from "@/lib/rbac";
 import { UserError } from "@/lib/userError";
 
 // Server Actions are reachable by a direct POST from any logged-in session,
@@ -23,6 +23,16 @@ export async function requireAccess(pages: string | string[], opts?: { denyRoles
 export async function requirePageAccess(pathname: string) {
   const session = await auth();
   if (!session?.user) redirect("/login");
-  if (!canAccess(session.user.role, pathname, session.user.pageAccess)) redirect("/akses-ditolak");
+  if (!canAccess(session.user.role, pathname, session.user.pageAccess, session.user.mbpView)) redirect("/akses-ditolak");
   return session;
+}
+
+// requireAccess for the MBP side's own work. The session it returns has the
+// role the person has on /mbp (see mbpRoleOf), so an Admin MBP login is
+// treated the same as FINANCE there.
+export async function requireMbpAccess(opts?: { denyRoles?: Role[] }) {
+  const session = await requireAccess("/mbp");
+  const role = mbpRoleOf(session.user.role, session.user.mbpView);
+  if (opts?.denyRoles?.includes(role as Role)) throw new UserError("Akun Anda tidak punya akses untuk aksi ini.");
+  return { ...session, user: { ...session.user, role } };
 }

@@ -1,4 +1,5 @@
-import type { Account, Client, Invoice, InvoiceBj, InvoiceBjItem, Transaction } from "@prisma/client";
+import { ymdWib } from "@/lib/dates";
+import type { Account, Client, Invoice, InvoiceBj, InvoiceBjItem, Transaction } from "@/lib/rupiah";
 
 // Modules that post to Kas on their own (Transaction.source).
 export const TRANSACTION_SOURCE_LABEL: Record<string, string> = {
@@ -12,7 +13,7 @@ export const TRANSACTION_SOURCE_LABEL: Record<string, string> = {
 };
 
 export function monthKey(d: Date): string {
-  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+  return ymdWib(d).slice(0, 7); // Indonesian month, on any server
 }
 
 const MONTH_NAMES = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];

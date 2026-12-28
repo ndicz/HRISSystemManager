@@ -72,7 +72,7 @@ function EditDialog({ doc, label, save }: { doc: MbpValueDoc; label: string; sav
               <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600, fontSize: 14 }}>
                 <span>Total</span><span>{formatRp(live)}</span>
               </div>
-              {doc.locked && <p style={{ fontSize: 12, opacity: 0.6, margin: 0 }}>Dokumen ini sudah dijawab klien atau dijadikan invoice, jadi hanya bisa dilihat.</p>}
+              {doc.locked && <p style={{ fontSize: 12, opacity: 0.6, margin: 0 }}>Harganya sudah di-ACC atau dokumennya sudah selesai diproses, jadi hanya bisa dilihat.</p>}
               {error && <p style={{ color: "var(--color-danger)", fontSize: 13, margin: 0 }}>{error}</p>}
               <div className="dialog-actions">
                 <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)}>Tutup</button>

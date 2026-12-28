@@ -64,7 +64,8 @@ export function InvoiceBjFormFields({
           <div key={rowId} className="grid-cols" style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr auto", gap: "var(--space-2)", alignItems: "center" }}>
             <input className="input" name={`desc${i}`} defaultValue={it?.desc ?? ""} placeholder={i === 1 ? "Nama item/jasa" : `Item ke-${i} (opsional)`} />
             <input className="input" name={`qty${i}`} type="number" defaultValue={it?.qty ?? undefined} placeholder="Qty" />
-            <RupiahInput name={`price${i}`} defaultValue={it?.price} placeholder="Harga satuan" />
+            {/* a diskon line carried over from a penawaran is negative */}
+            <RupiahInput name={`price${i}`} defaultValue={it?.price} placeholder="Harga satuan" allowNegative />
             <button
               type="button"
               className="btn btn-ghost"

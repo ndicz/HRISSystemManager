@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
-import type { InvoiceBj, InvoiceBjItem } from "@prisma/client";
+import type { InvoiceBj, InvoiceBjItem } from "@/lib/rupiah";
 import { updateInvoiceBj } from "@/app/(app)/klien/actions";
 import { InvoiceBjFormFields } from "@/components/InvoiceBjFormFields";
 import type { ClientOption } from "@/components/ClientCombobox";

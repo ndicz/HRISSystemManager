@@ -19,16 +19,20 @@ export const PRINT_CSS = `
   .print-doc .sign-block{display:flex;justify-content:space-between;margin-top:56px;font-family:system-ui,sans-serif;font-size:12px}
   .print-doc .sign-box{text-align:center;width:210px}
   .print-doc .sign-line{border-top:1px solid #1d1f20;margin-top:56px;padding-top:6px}
+  .print-doc .sign-party{font-weight:600;margin-top:2px}
+  .print-doc .sign-blank{white-space:pre}
   .print-doc .footer-note{margin-top:32px;font-size:10.5px;opacity:.5;font-family:system-ui,sans-serif}
   .print-doc.page-break{page-break-after:always;break-after:page}
   .no-print{margin:20px 40px}
-  @media print{.no-print{display:none}body{background:#fff}@page{margin:14mm}}
+  @media print{.no-print{display:none}body{background:#fff}@page{margin:0}.print-doc{padding:14mm 16mm}}
 `;
 
 // The single-document letterhead+body+signature block, with no <style>/
 // <AutoPrint> of its own — used both by PrintDocument (one document, one
 // print trigger) and batch-print pages (many documents stacked under a
 // single shared <style>+<AutoPrint>, one per printed page via pageBreak).
+const BLANK_SIGN = "(" + "\u00a0".repeat(44) + ")";
+
 export function PrintDocumentInner({
   docTitle,
   meta,
@@ -78,23 +82,26 @@ export function PrintDocumentInner({
           &#10003; {approvedNote}
         </div>
       ) : (
+      // Every document signs the same way: each party's name right under its
+      // label, the other side's signature place left as "(      )" and our
+      // signer (if any) under the line.
       <div className="sign-block">
         <div className="sign-box">
           {signLeftLabel}
-          <div className="sign-line">{signLeftName}</div>
+          <div className="sign-party">{signLeftName || "\u00a0"}</div>
+          <div className="sign-line sign-blank">{BLANK_SIGN}</div>
         </div>
         {signMidLabel && (
           <div className="sign-box">
             {signMidLabel}
-            <div className="sign-line">&nbsp;</div>
+            <div className="sign-party">{"\u00a0"}</div>
+            <div className="sign-line sign-blank">{BLANK_SIGN}</div>
           </div>
         )}
         <div className="sign-box">
           {signRightLabel}
-          <div className="sign-line">
-            {co.name}
-            {signRightName && <div>{signRightName}</div>}
-          </div>
+          <div className="sign-party">{co.name}</div>
+          <div className="sign-line">{signRightName || "\u00a0"}</div>
         </div>
       </div>
       )}

@@ -1,3 +1,4 @@
+import { dateWib } from "@/lib/dates";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requirePageAccess } from "@/lib/authz";
@@ -31,7 +32,7 @@ export default async function MbpBudgetPrintPage({ params }: { params: Promise<{
               <td style={{ width: "16%", border: "none", textAlign: "left" }}>ID</td>
               <td style={{ width: "34%", border: "none", textAlign: "left" }}>: <strong>{mbp.mbpNo}</strong></td>
               <td style={{ width: "16%", border: "none", textAlign: "left" }}>Tanggal</td>
-              <td style={{ border: "none", textAlign: "left" }}>: {mbp.date.toLocaleDateString("id-ID")}</td>
+              <td style={{ border: "none", textAlign: "left" }}>: {dateWib(mbp.date)}</td>
             </tr>
             <tr>
               <td style={{ border: "none", textAlign: "left" }}>Req</td>
@@ -41,7 +42,9 @@ export default async function MbpBudgetPrintPage({ params }: { params: Promise<{
             </tr>
             <tr>
               <td style={{ border: "none", textAlign: "left" }}>Project Name</td>
-              <td colSpan={3} style={{ border: "none", textAlign: "left" }}>: <strong>{mbp.jobTitle ?? "-"}</strong></td>
+              <td style={{ border: "none", textAlign: "left" }}>: <strong>{mbp.jobTitle ?? "-"}</strong></td>
+              <td style={{ border: "none", textAlign: "left" }}>{mbp.trxNo && "Transaction Number"}</td>
+              <td style={{ border: "none", textAlign: "left" }}>{mbp.trxNo && `: ${mbp.trxNo}`}</td>
             </tr>
           </tbody>
         </table>
@@ -50,7 +53,7 @@ export default async function MbpBudgetPrintPage({ params }: { params: Promise<{
       signLeftName=""
       signMidLabel="Knowledge by Operational Staff"
       signRightLabel="Approval"
-      signRightName={`Tanggal: ${mbp.date.toLocaleDateString("id-ID")}`}
+      signRightName={`Tanggal: ${dateWib(mbp.date)}`}
     >
       <table>
         <thead>
@@ -77,7 +80,7 @@ export default async function MbpBudgetPrintPage({ params }: { params: Promise<{
               <td style={num}>{formatRp(it.cost)}</td>
               {hasOther && <td style={num}>{it.otherCost > 0 ? formatRp(it.otherCost) : "-"}</td>}
               <td style={num}>{formatRp(it.qty * it.cost + it.otherCost)}</td>
-              <td>{it.note ?? ""}</td>
+              <td style={{ textAlign: "left", overflowWrap: "anywhere", minWidth: 110, maxWidth: 200 }}>{it.note ?? ""}</td>
             </tr>
           ))}
           <tr>

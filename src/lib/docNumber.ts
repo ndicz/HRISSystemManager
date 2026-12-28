@@ -1,3 +1,4 @@
+import { monthWib } from "@/lib/dates";
 import { db } from "@/lib/db";
 
 // Running numbers on documents ("0007-INV-WSP-1026", "OS-202610-0012",
@@ -15,7 +16,8 @@ function maxSeq(values: string[], pattern: RegExp): number {
 }
 
 function mmYY(d = new Date()) {
-  return String(d.getMonth() + 1).padStart(2, "0") + String(d.getFullYear()).slice(-2);
+  const { yyyy, mm } = monthWib(d);
+  return mm + yyyy.slice(-2);
 }
 
 export async function nextInvoiceBjNo(): Promise<string> {
@@ -28,8 +30,7 @@ export async function nextInvoiceBjNo(): Promise<string> {
 // restarts each month, same scheme as the request number. Older documents
 // keep their "0003-MBP-WSP-1026" numbers.
 export async function nextMbpNo(now = new Date()): Promise<string> {
-  const mm = String(now.getMonth() + 1).padStart(2, "0");
-  const yyyy = String(now.getFullYear());
+  const { yyyy, mm } = monthWib(now);
   const suffix = `-${mm}/${yyyy}`;
   const rows = await db.mbp.findMany({ where: { mbpNo: { endsWith: suffix } }, select: { mbpNo: true } });
   const seq = maxSeq(rows.map((r) => r.mbpNo), /^WG\.WSP\.(\d+)-/) + 1;
@@ -43,8 +44,7 @@ export async function nextRequestNo(
   client: Pick<typeof db, "mbpRequest">,
   now = new Date(),
 ): Promise<string> {
-  const mm = String(now.getMonth() + 1).padStart(2, "0");
-  const yyyy = String(now.getFullYear());
+  const { yyyy, mm } = monthWib(now);
   const suffix = `-${mm}/${yyyy}`;
   const rows = await client.mbpRequest.findMany({
     where: { reqNo: { endsWith: suffix } },
@@ -53,6 +53,22 @@ export async function nextRequestNo(
   });
   const seq = maxSeq(rows.map((r) => r.reqNo ?? ""), /^RQ\.WSP\.(\d+)-/) + 1;
   return `RQ.WSP.${String(seq).padStart(3, "0")}${suffix}`;
+}
+
+// Transaction Number "TRX-1226-001": the one code a job keeps from request to
+// MBP, penawaran and invoice (each still has its own document number), so
+// everything about it can be found by searching that code. Runs monthly over
+// all three tables. Call inside a transaction: the lock is held until it
+// commits, so two people can't get the same code.
+export async function nextTrxNo(tx: Pick<typeof db, "mbpRequest" | "mbp" | "invoiceBj" | "$executeRaw">): Promise<string> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(7102)`;
+  const prefix = `TRX-${mmYY()}-`;
+  const query = { where: { trxNo: { startsWith: prefix } }, select: { trxNo: true }, distinct: ["trxNo" as const] };
+  const requests = await tx.mbpRequest.findMany(query);
+  const mbps = await tx.mbp.findMany(query);
+  const invoices = await tx.invoiceBj.findMany(query);
+  const seq = maxSeq([...requests, ...mbps, ...invoices].map((r) => r.trxNo ?? ""), /^TRX-\d{4}-(\d+)$/) + 1;
+  return prefix + String(seq).padStart(3, "0");
 }
 
 // Highest running number used so far by outsourcing invoices; the caller

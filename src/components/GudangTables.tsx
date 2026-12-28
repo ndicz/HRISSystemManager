@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import type { InventoryItem, InventoryRequest } from "@prisma/client";
+import type { InventoryItem, InventoryRequest } from "@/lib/rupiah";
 import { formatRp } from "@/lib/payroll";
 import type { EmployeeOption } from "@/components/EmployeeCombobox";
 import { AddInventoryItemDialog } from "@/components/AddInventoryItemDialog";

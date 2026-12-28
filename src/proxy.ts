@@ -45,7 +45,7 @@ export default auth((req) => {
       homeUrl.pathname = home;
       return NextResponse.redirect(homeUrl);
     }
-    if (!canAccess(role, req.nextUrl.pathname, req.auth.user.pageAccess) && req.nextUrl.pathname !== "/akses-ditolak") {
+    if (!canAccess(role, req.nextUrl.pathname, req.auth.user.pageAccess, req.auth.user.mbpView) && req.nextUrl.pathname !== "/akses-ditolak") {
       const deniedUrl = req.nextUrl.clone();
       deniedUrl.pathname = "/akses-ditolak";
       return NextResponse.redirect(deniedUrl);

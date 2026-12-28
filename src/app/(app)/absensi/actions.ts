@@ -107,12 +107,13 @@ export async function applyAttendanceImport(rows: AttendanceImportRow[], siteId:
     const trimmedCode = r.code.trim();
     const existing = (trimmedCode && empByCode.get(trimmedCode)) || empByName.get(r.name.toLowerCase());
     if (existing) {
-      const resolvedCode = resolveEmpCode(usedCodes, r.code, existing.empCode);
+      // a person found by name keeps their code; only an auto code (EMP-0001) is replaced by the real one
+      const resolvedCode = /^EMP-\d+$/.test(existing.empCode) ? resolveEmpCode(usedCodes, r.code, existing.empCode) : null;
       if (resolvedCode) usedCodes.add(resolvedCode);
       return { row: r, existing, empCode: resolvedCode };
     }
     let empCode = resolveEmpCode(usedCodes, r.code);
-    if (!empCode) {
+    while (!empCode || usedCodes.has(empCode)) {
       empCount += 1;
       empCode = "EMP-" + String(empCount).padStart(4, "0");
     }
@@ -245,7 +246,7 @@ export async function upsertAttendanceDay(employeeId: string, dateIso: string, s
   await db.$transaction(async (tx) => {
     await tx.attendanceRecord.upsert({
       where: { employeeId_date: { employeeId, date } },
-      update: { status },
+      update: { status, leaveRequestId: null }, // a hand correction is no longer part of a leave request
       create: { employeeId, date, status },
     });
     await recomputeEmployeeAttendance(tx as unknown as Tx, employeeId);

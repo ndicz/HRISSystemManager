@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { withoutPersonal } from "@/lib/personal";
 import { AbsensiTable } from "@/components/AbsensiTable";
 import { ImportAttendanceDialog } from "@/components/ImportAttendanceDialog";
 
@@ -34,7 +35,7 @@ export default async function AbsensiPage() {
         <ImportAttendanceDialog sites={sites} />
       </div>
 
-      <AbsensiTable employees={employees} sites={sites} positions={positions} />
+      <AbsensiTable employees={employees.map(withoutPersonal)} sites={sites} positions={positions} />
     </div>
   );
 }

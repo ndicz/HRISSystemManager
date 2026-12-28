@@ -49,15 +49,15 @@ function Icon({ name, size = 13 }: { name: keyof typeof ICON; size?: number }) {
   );
 }
 
-const HASIL_ICON: Record<Hasil, keyof typeof ICON> = { berhasil: "ok", menunggu: "wait", gagal: "x" };
-const HASIL_NOTE: Record<Hasil, string> = { berhasil: "laba yang sudah jadi", menunggu: "laba kalau klien ACC", gagal: "laba yang lepas" };
+const HASIL_ICON: Record<Hasil, keyof typeof ICON> = { berhasil: "ok", menunggu: "wait", gagal: "x", dibatalkan: "x" };
+const HASIL_NOTE: Record<Hasil, string> = { berhasil: "laba yang sudah jadi", menunggu: "laba kalau klien ACC", gagal: "laba yang lepas", dibatalkan: "tidak dihitung" };
 
 function HasilTag({ h }: { h: Hasil }) {
   return <span className={`lap-tag lap-${h}`}><Icon name={HASIL_ICON[h]} />{HASIL_LABEL[h]}</span>;
 }
 function InvoiceTag({ s }: { s: InvoiceState }) {
   if (s === "belum_ada") return <span className="text-muted">Belum ada</span>;
-  return <span className={`lap-tag ${s === "lunas" ? "lap-berhasil" : "lap-menunggu"}`}><Icon name={s === "lunas" ? "ok" : "wait"} />{INVOICE_LABEL[s]}</span>;
+  return <span className={`lap-tag ${s === "lunas" ? "lap-berhasil" : s === "dibatalkan" ? "lap-dibatalkan" : "lap-menunggu"}`}><Icon name={s === "lunas" ? "ok" : s === "dibatalkan" ? "x" : "wait"} />{INVOICE_LABEL[s]}</span>;
 }
 
 export default async function MbpLaporanPage({ searchParams }: { searchParams: Promise<SP> }) {
@@ -95,7 +95,7 @@ export default async function MbpLaporanPage({ searchParams }: { searchParams: P
   const loss = b.laba < 0;
   const steps = [
     { label: "Nilai penawaran", sub: "sebelum diskon", lo: 0, hi: b.beforeDiscount, value: b.beforeDiscount, kind: "base" },
-    { label: "Diskon", sub: "dikurangi", lo: b.penawaran, hi: b.beforeDiscount, value: -b.discount, kind: "disc" },
+    { label: "Diskon & nego", sub: "dikurangi", lo: b.penawaran, hi: b.beforeDiscount, value: -b.discount, kind: "disc" },
     { label: "Setelah diskon", sub: "sebelum PPN", lo: 0, hi: b.penawaran, value: b.penawaran, kind: "base" },
     { label: "Modal barang", sub: "nilai MBP, dikurangi", lo: Math.max(b.laba, 0), hi: Math.max(b.penawaran, b.modal), value: -b.modal, kind: "cost" },
     { label: loss ? "Rugi" : "Laba", sub: `margin ${pct(margin(b.laba, b.penawaran))}`, lo: 0, hi: Math.abs(b.laba), value: b.laba, kind: loss ? "loss" : "gain" },
@@ -106,7 +106,9 @@ export default async function MbpLaporanPage({ searchParams }: { searchParams: P
 
   const outTotal = r.outcome.reduce((s, o) => s + Math.max(o.laba, 0), 0);
   const invTotal = r.invoices.lunas.amount + r.invoices.belum.amount;
-  const monthMax = niceMax(Math.max(...r.months.map((m) => m.laba), 1));
+  // a loss is drawn as tall as a profit (in red), so it counts for the scale too
+  const monthMax = niceMax(Math.max(...r.months.map((m) => Math.abs(m.laba)), 1));
+  const worst = Math.min(...r.months.map((m) => m.laba), 0);
   const monthAvg = r.months.length ? r.months.reduce((s, m) => s + m.laba, 0) / r.months.length : 0;
   const best = r.months.reduce((a, m) => (m.laba > a.laba ? m : a), r.months[0] ?? { key: "", laba: 0, count: 0 });
   const clientShareMax = Math.max(...r.clients.map((c) => (b.laba > 0 ? c.laba / b.laba : 0)), 0.01);
@@ -166,6 +168,7 @@ export default async function MbpLaporanPage({ searchParams }: { searchParams: P
       <p className="lap-period">
         {fmtLong(fromS)} sampai {fmtLong(toS)}{filter.klien ? `, klien ${filter.klien}` : ", semua klien"}.
         {r.unpriced > 0 && ` ${r.unpriced} penawaran belum di-ACC harganya, jadi belum dihitung.`}
+        {r.cancelled > 0 && ` ${r.cancelled} penawaran invoicenya dibatalkan, jadi labanya tidak dihitung.`}
       </p>
 
       {/* hero: from the penawaran value to the laba */}
@@ -287,7 +290,7 @@ export default async function MbpLaporanPage({ searchParams }: { searchParams: P
           {r.months.map((m) => (
             <div key={m.key} className="lap-mcol" title={`${monthLabel(m.key, true)}: ${m.laba < 0 ? "rugi" : "laba"} ${formatRp(m.laba)} dari ${m.count} penawaran berhasil`}>
               <div className={`lap-mbar${m.laba < 0 ? " is-neg" : ""}`} style={{ height: `${(Math.abs(m.laba) / monthMax) * 100}%` }}>
-                {m.key === best.key && m.laba > 0 && <span>{rpShort(m.laba)}</span>}
+                {((m.key === best.key && m.laba > 0) || (m.laba < 0 && m.laba === worst)) && <span>{rpShort(m.laba)}</span>}
               </div>
             </div>
           ))}
@@ -297,6 +300,7 @@ export default async function MbpLaporanPage({ searchParams }: { searchParams: P
         </div>
         <div className="lap-mlegend">
           {best.laba > 0 && <span>Tertinggi: {monthLabel(best.key, true)}, {rpShort(best.laba)}</span>}
+          {worst < 0 && <span>Batang merah berarti rugi</span>}
           {monthAvg > 0 && <span><i aria-hidden="true" />Rata-rata per bulan {rpShort(monthAvg)}</span>}
         </div>
       </section>
@@ -385,6 +389,7 @@ function PenRow({ x }: { x: ReportRow }) {
         {x.priced ? formatRp(x.laba) : "—"}
         {rugi && <div className="lap-note lap-neg"><Icon name="warn" size={12} />Rugi</div>}
         {!rugi && x.priced && x.hasil === "gagal" && <div className="lap-note">tidak jadi</div>}
+        {x.priced && x.hasil === "dibatalkan" && <div className="lap-note">tidak dihitung</div>}
         {!rugi && x.priced && x.hasil === "menunggu" && <div className="lap-note">belum pasti</div>}
       </td>
       <td data-label="Margin" className={`num${rugi ? " lap-neg" : ""}`}>{x.priced ? pct(margin(x.laba, x.penawaran)) : "—"}</td>

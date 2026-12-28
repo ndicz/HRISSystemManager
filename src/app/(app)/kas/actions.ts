@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { assertPeriodOpen } from "@/lib/periodLock";
+import { kasTarget } from "@/lib/kasAccounts";
 import { TRANSACTION_SOURCE_LABEL as SOURCE_LABEL } from "@/lib/finance";
 
 
@@ -286,8 +287,7 @@ export async function payPayable(id: string) {
   if (!payable) return;
   if (payable.status === "lunas") throw new UserError("Hutang ini sudah dibayar sebelumnya — muat ulang halaman.");
 
-  const account = await db.account.findFirst({ where: { code: "5009" } });
-  const cashAccount = await db.cashAccount.findFirst({ where: { kind: "besar" } });
+  const { account, cashAccount } = await kasTarget("hutang");
   await db.$transaction(async (tx) => {
     // Claim it first: of two clicks (or two tabs) only one pays it out.
     const claimed = await tx.payable.updateMany({ where: { id, status: { not: "lunas" } }, data: { status: "lunas", paidAt: new Date() } });

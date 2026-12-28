@@ -1,3 +1,5 @@
+import { invoiceBjDiscountValue } from "@/lib/finance";
+
 // One document, two sides.
 // - The MBP (budgeting plan, Jibal): Total of the items at harga MBP, then
 //   the biaya lain-lain lines the user writes — each a percentage of the
@@ -33,6 +35,7 @@ export function mbpBudget(
   extras: MbpExtraCost[] = [],
   taxPercent = 0,
   discount: MbpDiscount = { kind: "percent", value: 0 },
+  negoPrice: number | null = null,
 ) {
   const total = items.reduce((s, i) => s + i.qty * i.cost + (i.otherCost ?? 0), 0);
   const lines = [
@@ -43,9 +46,26 @@ export function mbpBudget(
   const beforeDiscount = total + lines.reduce((s, x) => s + x.amount, 0);
   const dv = Math.max(0, discount.value || 0);
   const disc = Math.min(beforeDiscount, Math.round(discount.kind === "amount" ? dv : (beforeDiscount * dv) / 100));
-  const afterDiscount = beforeDiscount - disc;
-  const tax = Math.round((afterDiscount * taxPercent) / 100);
-  return { total, lines, beforeDiscount, discount: disc, afterDiscount, tax, grand: afterDiscount + tax };
+  const afterDiscountOnly = beforeDiscount - disc;
+  const taxOf = (base: number) => Math.round((base * taxPercent) / 100);
+  const grandNoNego = afterDiscountOnly + taxOf(afterDiscountOnly);
+  // Harga nego: the Total Penawaran agreed with the client, PPN included. It
+  // can only lower the price; an empty one (null) or a higher one changes
+  // nothing. The price before PPN is worked back from it, picking the base
+  // whose base + PPN lands on the agreed total (or just under it).
+  let nego = 0;
+  if (negoPrice !== null && negoPrice >= 0 && Math.round(negoPrice) < grandNoNego) {
+    const target = Math.round(negoPrice);
+    let base = Math.floor((target * 100) / (100 + taxPercent));
+    while (base + 1 + taxOf(base + 1) <= target) base++;
+    while (base > 0 && base + taxOf(base) > target) base--;
+    nego = afterDiscountOnly - Math.min(base, afterDiscountOnly);
+  }
+  // afterDiscount is the final price before PPN (after diskon and nego): the
+  // revenue the laba and the invoice are counted from
+  const afterDiscount = afterDiscountOnly - nego;
+  const tax = taxOf(afterDiscount);
+  return { total, lines, beforeDiscount, discount: disc, afterDiscountOnly, nego, afterDiscount, tax, grand: afterDiscount + tax, grandNoNego };
 }
 
 // "DLL 10%" / "Ongkir" — the label a line is shown and printed with
@@ -59,6 +79,7 @@ export type MbpDoc = {
   ongkir?: number; dllPercent?: number; extraCosts?: unknown;
   withPpn: boolean; ppnPercent: number;
   discountKind?: string | null; discountValue?: number | null;
+  negoPrice?: number | null;
 };
 
 // The MBP side: items at harga MBP + biaya lain-lain. No pajak, no diskon.
@@ -70,7 +91,29 @@ export function mbpBudgetOf(d: Omit<MbpDoc, "withPpn" | "ppnPercent"> & Partial<
 // being edited) + the same biaya lain-lain, then diskon, then PPN.
 export function penawaranBudgetOf(d: MbpDoc, prices?: number[]) {
   const items = d.items.map((i, k) => ({ qty: i.qty, cost: prices ? (prices[k] ?? 0) : i.price }));
-  return mbpBudget(items, d.ongkir ?? 0, d.dllPercent ?? 0, parseExtraCosts(d.extraCosts), d.withPpn ? d.ppnPercent : 0, discountOf(d.discountKind, d.discountValue));
+  return mbpBudget(items, d.ongkir ?? 0, d.dllPercent ?? 0, parseExtraCosts(d.extraCosts), d.withPpn ? d.ppnPercent : 0, discountOf(d.discountKind, d.discountValue), d.negoPrice ?? null);
+}
+
+// The invoice made from an approved penawaran: the items at harga penawaran,
+// each biaya lain-lain as a line of its own, and the diskon — so the invoice
+// asks for exactly the Total penawaran the client agreed to. An invoice only
+// has a whole-percent discount, so a fixed-amount or fractional one becomes
+// a negative line instead.
+export function invoiceFromPenawaran(d: Omit<MbpDoc, "items"> & { items: (MbpDoc["items"][number] & { desc: string })[] }) {
+  const b = penawaranBudgetOf(d);
+  const items = [
+    ...d.items.map((i) => ({ desc: i.desc, qty: i.qty, price: i.price })),
+    ...b.lines.filter((x) => x.amount !== 0).map((x) => ({ desc: extraCostLabel(x), qty: 1, price: x.amount })),
+  ];
+  const disc = discountOf(d.discountKind, d.discountValue);
+  // the price lowered after negotiation is a line of its own
+  const negoLine = b.nego > 0 ? [{ desc: "Potongan harga (nego)", qty: 1, price: -b.nego }] : [];
+  if (b.discount === 0) return { items: [...items, ...negoLine], discountPercent: 0 };
+  if (b.nego === 0 && disc.kind === "percent" && Number.isInteger(disc.value) && disc.value <= 100 && invoiceBjDiscountValue(items, disc.value) === b.discount) {
+    return { items, discountPercent: disc.value };
+  }
+  const label = disc.kind === "percent" ? `Diskon ${disc.value}%` : "Diskon";
+  return { items: [...items, { desc: label, qty: 1, price: -b.discount }, ...negoLine], discountPercent: 0 };
 }
 
 export const MBP_STATUS_NOT_COUNTED = ["dibatalkan", "ditolak_klien"];
@@ -82,6 +125,33 @@ export function mbpDocValues(d: MbpDoc) {
   const nilaiMbp = mbpBudgetOf(d).grand;
   return { penawaran, nilaiMbp, laba: penawaran - nilaiMbp };
 }
+
+// Rp999 triliun: far above any real job, and still exact as a JS number (see
+// lib/rupiah). Checked up front, so a slip of the keys can't be ACC'd.
+export const MAX_RP = 999_999_999_999_999;
+
+// The price dialog reports itself open every PRICE_OPEN_PING_MS. A browser that
+// was closed or lost its connection stops counting after PRICE_OPEN_MS (more
+// than two pings, as a background tab's timers may run only once a minute).
+export const PRICE_OPEN_PING_MS = 30_000;
+export const PRICE_OPEN_MS = 150_000;
+export const priceOpenSince = () => new Date(Date.now() - PRICE_OPEN_MS);
+
+// Why a numbered MBP can no longer be changed, or null while it still can: it
+// is locked as soon as its penawaran is open, saved as a draft or ACC'd.
+export type MbpLock = "closed" | "acc" | "draft" | "open";
+export function mbpLock(m: { isDraft: boolean; status: string; invoiceBjId: string | null; priceAccAt: Date | null; priceDraftAt: Date | null; priceOpenAt: Date | null; items: { price: number }[] }): MbpLock | null {
+  if (m.isDraft || (m.status !== "draft" && m.status !== "terkirim") || m.invoiceBjId) return "closed";
+  if (m.priceAccAt) return "acc";
+  if (m.priceDraftAt || m.items.some((i) => i.price > 0)) return "draft";
+  return m.priceOpenAt && m.priceOpenAt > priceOpenSince() ? "open" : null;
+}
+export const MBP_LOCK_TEXT: Record<MbpLock, string> = {
+  closed: "MBP ini sudah selesai diproses, jadi tidak bisa diubah lagi.",
+  acc: "Harganya sudah di-ACC di penawaran, jadi MBP ini tidak bisa diubah lagi.",
+  draft: "Penawarannya sudah disimpan sebagai draft, jadi MBP ini tidak bisa diubah lagi.",
+  open: "Penawarannya sedang dibuka, jadi MBP ini belum bisa diubah. Coba lagi setelah ditutup.",
+};
 
 export const MBP_STATUS_LABEL: Record<string, string> = {
   draft: "Draft",

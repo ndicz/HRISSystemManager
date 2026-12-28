@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { requireAccess } from "@/lib/authz";
 import { revalidatePath } from "next/cache";
 import { assertPeriodOpen } from "@/lib/periodLock";
+import { kasTarget } from "@/lib/kasAccounts";
 
 export async function addInventoryItem(formData: FormData) {
   const session = await requireAccess("/gudang");
@@ -181,8 +182,7 @@ export async function completeInventoryRequest(id: string) {
   }
 
   await assertPeriodOpen();
-  const account = await db.account.findFirst({ where: { code: "5011" } });
-  const cashAccount = await db.cashAccount.findFirst({ where: { kind: "besar" } });
+  const { account, cashAccount } = await kasTarget("gudang");
 
   await db.$transaction(async (tx) => {
     // Claim the request first so a double click can't take stock out (and
@@ -190,7 +190,9 @@ export async function completeInventoryRequest(id: string) {
     const claimed = await tx.inventoryRequest.updateMany({ where: { id, status: "berjalan" }, data: { status: "selesai", completedAt: new Date() } });
     if (claimed.count === 0) throw new UserError("Pengambilan ini sudah diproses sebelumnya — muat ulang halaman.");
     if (item.trackStock) {
-      await tx.inventoryItem.update({ where: { id: item.id }, data: { qty: { decrement: request.qty } } });
+      // only while the stock is still there: two people finishing at once can't take it below zero
+      const taken = await tx.inventoryItem.updateMany({ where: { id: item.id, qty: { gte: request.qty } }, data: { qty: { decrement: request.qty } } });
+      if (taken.count === 0) throw new UserError(`Stok tidak cukup — ${item.name} baru saja diambil orang lain.`);
     }
 
     let transactionId: string | null = null;
@@ -234,8 +236,9 @@ export async function cancelInventoryRequest(id: string) {
 
   const wasCompleted = request.status === "selesai";
   if (wasCompleted && request.transactionId) await assertPeriodOpen();
-  const account = await db.account.findFirst({ where: { code: "5011" } });
-  const cashAccount = await db.cashAccount.findFirst({ where: { kind: "besar" } });
+  const target = wasCompleted && request.transactionId ? await kasTarget("gudang") : null;
+  const account = target?.account ?? null;
+  const cashAccount = target?.cashAccount ?? null;
 
   await db.$transaction(async (tx) => {
     const claimed = await tx.inventoryRequest.updateMany({ where: { id, status: request.status }, data: { status: "dibatalkan", cancelledAt: new Date() } });

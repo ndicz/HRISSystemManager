@@ -1,15 +1,14 @@
 "use client";
 
+import { ymdWib } from "@/lib/dates";
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { formatRp } from "@/lib/payroll";
 import { BASE_PATH } from "@/lib/basePath";
-import { MBP_STATUS_NOT_COUNTED, mbpDocValues, penawaranBudgetOf } from "@/lib/mbpValue";
 import { fetchMbpRequests, fetchMbps } from "@/app/(app)/mbp/actions";
 import { MbpRequestForm, draftOf } from "@/components/MbpRequestForm";
 import { MbpRequestTable } from "@/components/MbpRequestTable";
-import { CreateMbpDialog } from "@/components/CreateMbpDialog";
+import { SortableTh, useSortableRows } from "@/components/SortableHeader";
 import { MbpTable } from "@/components/MbpTable";
 import type { EmployeeOption } from "@/components/EmployeeCombobox";
 import type { ClientOption } from "@/components/ClientCombobox";
@@ -19,13 +18,14 @@ type RequestRow = {
   id: string; itemName: string; unit: string; qty: number; cost: number;
   requesterName: string; siteName: string | null; note: string | null;
   status: string; decisionNote: string | null; mbpId: string | null; createdAt: Date;
-  reqNo?: string | null; projectTitle?: string | null;
+  reqNo?: string | null; trxNo?: string | null; clientId?: string | null; clientName?: string | null; projectTitle?: string | null;
+  lastModifiedAt?: Date; lastModifiedBy?: string;
 };
 type MbpRow = {
   id: string; mbpNo: string; clientId: string | null; clientNameManual: string | null; clientName: string;
   date: Date; jobTitle: string | null; signerName: string | null; withPpn: boolean; ppnPercent: number;
-  status: string; invoiceBjId: string | null; items: { id?: string; sourceRequestId?: string | null; desc: string; spec?: string | null; unit?: string | null; note?: string | null; otherCost?: number; qty: number; cost: number; price: number }[];
-  ongkir?: number; dllPercent?: number; extraCosts?: unknown; discountKind?: string; discountValue?: number; priceAccAt?: Date | null; priceDraftAt?: Date | null; companyKey?: string | null; isDraft?: boolean; reqNo?: string | null;
+  status: string; invoiceBjId: string | null; invoicePaid?: boolean; invoiceCancelled?: boolean; items: { id?: string; sourceRequestId?: string | null; desc: string; spec?: string | null; unit?: string | null; note?: string | null; otherCost?: number; qty: number; cost: number; price: number }[];
+  ongkir?: number; dllPercent?: number; extraCosts?: unknown; discountKind?: string; discountValue?: number; negoPrice?: number | null; priceAccAt?: Date | null; priceDraftAt?: Date | null; companyKey?: string | null; isDraft?: boolean; reqNo?: string | null; trxNo?: string | null; requestTrxNos?: (string | null)[];
 };
 type ItemOption = { id: string; name: string; unit: string; price: number };
 
@@ -68,39 +68,14 @@ export function MbpPageTabs({
     }
   }
 
-  // a request reserved by a draft MBP (mbpId set, still "menunggu") isn't free
-  const pendingCount = requests.filter((r) => r.status === "menunggu" && !r.mbpId).length;
   const draftMbps = mbps.filter((m) => m.isDraft);
+  const drafts = useSortableRows(draftMbps, (m, k) => (
+    k === "trx" ? m.trxNo : k === "client" ? m.clientName : k === "job" ? m.jobTitle : k === "req" ? m.reqNo : m.items.length
+  ));
+  const draftTh = (label: string, key: string) => <SortableTh label={label} sortKey={key} activeKey={drafts.sortKey} dir={drafts.sortDir} onSort={drafts.toggleSort} />;
   const realMbps = mbps.filter((m) => !m.isDraft);
-  // Only "menunggu" is pickable — the moment a request is checked in
-  // Create/EditMbpDialog it becomes "disetujui" (ACC'd + consumed) in one
-  // step, so it must disappear from the picker right away: one request is
-  // exactly one transaction, never reusable once decided either way.
-  const availableForMbp = requests.filter((r) => r.status === "menunggu" && !r.mbpId);
-  const totalPenawaranAktif = realMbps
-    .filter((m) => m.priceAccAt && (m.status === "draft" || m.status === "terkirim" || m.status === "disetujui_klien"))
-    .reduce((s, m) => s + penawaranBudgetOf(m).grand, 0);
-  // Profit before PPN across the documents that still count (not cancelled
-  // or rejected by the client) — same rule as each row's Laba / Rugi.
-  const labaAktif = realMbps
-    .filter((m) => !MBP_STATUS_NOT_COUNTED.includes(m.status))
-    .reduce((s, m) => s + (m.priceAccAt ? mbpDocValues(m).laba : 0), 0);
-  const totalDikonversi = mbps.filter((m) => m.invoiceBjId).length;
-  const belumAcc = realMbps.filter((m) => !m.priceAccAt && (m.status === "draft" || m.status === "terkirim")).length;
-
   return (
     <div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "var(--space-4)", marginBottom: "var(--space-4)" }}>
-        {side !== "penawaran" && <Kpi label="Permintaan belum dipakai di MBP" value={String(pendingCount)} />}
-        {side === "mbp" && <Kpi label="Draft MBP" value={String(draftMbps.length)} />}
-        {side === "mbp" && <Kpi label="MBP sudah dibuat" value={String(realMbps.length)} />}
-        {side === "penawaran" && <Kpi label="Harga belum di-ACC" value={String(belumAcc)} />}
-        {side !== "mbp" && <Kpi label="Nilai jual MBP aktif" value={formatRp(totalPenawaranAktif)} />}
-        {/* the overall rugi laba is for ADMIN only */}
-        {side === "all" && <Kpi label={`${labaAktif < 0 ? "Rugi" : "Laba"} MBP aktif`} value={formatRp(labaAktif)} danger={labaAktif < 0} />}
-        {side !== "mbp" && <Kpi label="Sudah jadi invoice" value={String(totalDikonversi)} />}
-      </div>
-
       {tabs.length > 1 && <div className="seg" role="radiogroup" style={{ width: "fit-content", maxWidth: "100%", marginBottom: "var(--space-4)" }}>
         {tabs.map((t) => (
           <label key={t} className="seg-opt">
@@ -115,12 +90,13 @@ export function MbpPageTabs({
       {tab === "permintaan" && draftMbps.length > 0 && (
         <div className="card" style={{ marginBottom: "var(--space-4)" }}>
           <div className="card-kicker" style={{ marginBottom: "var(--space-3)" }}>Draft MBP</div>
-          <div style={{ overflowX: "auto" }}>
-            <table className="table">
-              <thead><tr><th>Klien</th><th>Pekerjaan</th><th>Request</th><th>Barang</th><th></th></tr></thead>
+          <div className="table-wrap">
+            <table className="table table-full">
+              <thead><tr>{draftTh("Transaction Number", "trx")}{draftTh("Klien", "client")}{draftTh("Pekerjaan", "job")}{draftTh("Request", "req")}{draftTh("Barang", "items")}<th></th></tr></thead>
               <tbody>
-                {draftMbps.map((m) => (
+                {drafts.sorted.map((m) => (
                   <tr key={m.id}>
+                    <td className="trx-no">{m.trxNo ?? "-"}</td>
                     <td>{m.clientName || "-"}</td>
                     <td className="text-muted">{m.jobTitle || "-"}</td>
                     <td>{m.reqNo || "-"}</td>
@@ -143,21 +119,26 @@ export function MbpPageTabs({
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap", marginBottom: "var(--space-3)" }}>
             <div className="card-kicker">Request masuk</div>
             <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
-              <MbpRequestForm items={items} employees={employees} siteNames={siteNames} onSuccess={refreshAll} />
-              <CreateMbpDialog clients={clients} siteNames={siteNames} pendingRequests={availableForMbp} onSuccess={refreshAll} />
+              <MbpRequestForm items={items} employees={employees} clients={clients} siteNames={siteNames} onSuccess={refreshAll} />
+              <Link className="btn btn-primary" href="/mbp/baru">+ Buat MBP</Link>
             </div>
           </div>
           <MbpRequestTable
             requests={requests}
             onChanged={refreshAll}
-            renderDraft={(rows) => <MbpRequestForm items={items} employees={employees} siteNames={siteNames} onSuccess={refreshAll} draft={draftOf(rows)} />}
+            renderDraft={(rows) => <MbpRequestForm items={items} employees={employees} clients={clients} siteNames={siteNames} onSuccess={refreshAll} draft={draftOf(rows)} />}
             renderActions={(rows) => (
-              <CreateMbpDialog clients={clients} siteNames={siteNames} pendingRequests={availableForMbp} onSuccess={refreshAll} initialRequestIds={rows.map((r) => r.id)} triggerLabel="Buat MBP" />
-            )}
-            renderBulk={(rows) => (
-              <CreateMbpDialog clients={clients} siteNames={siteNames} pendingRequests={availableForMbp} onSuccess={refreshAll} initialRequestIds={rows.map((r) => r.id)} triggerLabel="Buat MBP dari yang dipilih" triggerClassName="btn btn-primary" />
+              <Link className="btn btn-ghost" href={`/mbp/baru?request=${rows[0].id}`}>Buat MBP</Link>
             )}
           />
+        </div>
+      )}
+
+      {/* the MBP side's own list; ADMIN has the Penawaran tab for this */}
+      {side === "mbp" && (
+        <div className="card" style={{ marginTop: "var(--space-4)" }}>
+          <div className="card-kicker" style={{ marginBottom: "var(--space-3)" }}>MBP yang sudah dibuat</div>
+          <MbpTable mbps={realMbps} costOnly />
         </div>
       )}
 
@@ -178,7 +159,7 @@ export function MbpPageTabs({
 // Backup / transfer: download the requests or the penawaran + rugi laba for
 // a date range as CSV (opens in Excel).
 function ExportCsvCard({ withRugiLaba }: { withRugiLaba: boolean }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = ymdWib(new Date());
   const [from, setFrom] = useState(today.slice(0, 8) + "01");
   const [to, setTo] = useState(today);
   const href = (type: string) => `${BASE_PATH}/mbp/export?type=${type}&from=${from}&to=${to}`;
@@ -197,15 +178,6 @@ function ExportCsvCard({ withRugiLaba }: { withRugiLaba: boolean }) {
         <a className="btn btn-secondary" href={href("request")} download>Download request barang</a>
         {withRugiLaba && <a className="btn btn-secondary" href={href("penawaran")} download>Download penawaran &amp; rugi laba</a>}
       </div>
-    </div>
-  );
-}
-
-function Kpi({ label, value, danger }: { label: string; value: string; danger?: boolean }) {
-  return (
-    <div className="card">
-      <div className="card-kicker">{label}</div>
-      <div className="card-title" style={{ fontSize: 22, color: danger ? "var(--color-danger)" : undefined }}>{value}</div>
     </div>
   );
 }

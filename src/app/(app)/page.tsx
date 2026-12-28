@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
+import { withoutPersonal } from "@/lib/personal";
 import { auth } from "@/auth";
 import { DashboardTabs } from "@/components/DashboardTabs";
 import { canAccess } from "@/lib/rbac";
@@ -20,12 +21,13 @@ export default async function DashboardPage() {
 
   const role = session?.user?.role ?? "";
   const pageAccess = session?.user?.pageAccess;
+  const showFinance = canAccess(role, "/kas", pageAccess);
   const now = new Date();
   const payPeriod = payrollPeriodKey(now);
   const [employees, sites, cashAccounts, transactions, pendingLeave, pendingMbp, paidThisPeriod, overdueBj, overdueOs] = await Promise.all([
     db.employee.findMany({
       where: { status: "aktif" },
-      include: { site: true, position: true, salaryComponents: true },
+      include: { site: true, position: true },
     }),
     db.site.findMany(),
     db.cashAccount.findMany(),
@@ -59,7 +61,15 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      <DashboardTabs employees={employees} sites={sites} cashAccounts={cashAccounts} transactions={transactions} attention={attention} />
+      <DashboardTabs
+        employees={employees.map(withoutPersonal)}
+        sites={sites}
+        // the money side only goes to people who may open Kas
+        showFinance={showFinance}
+        cashAccounts={showFinance ? cashAccounts : []}
+        transactions={showFinance ? transactions : []}
+        attention={attention}
+      />
     </div>
   );
 }

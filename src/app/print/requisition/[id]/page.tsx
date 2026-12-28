@@ -1,7 +1,9 @@
+import { dateWib } from "@/lib/dates";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { auth } from "@/auth";
 import { requirePageAccess } from "@/lib/authz";
+import { mbpRoleOf } from "@/lib/rbac";
 import { PrintDocument } from "@/components/print/PrintDocument";
 
 // Requisition Form (Approval). `id` is any one request row; the form is every
@@ -14,11 +16,12 @@ export default async function RequisitionPrintPage({ params }: { params: Promise
   const first = await db.mbpRequest.findUnique({ where: { id } });
   if (!first) notFound();
   // A field employee can only print their own requests.
-  if (session?.user?.role === "EMPLOYEE" && first.createdById !== session.user.id) notFound();
+  const ownOnly = mbpRoleOf(session?.user?.role ?? "", session?.user?.mbpView) === "EMPLOYEE";
+  if (ownOnly && first.createdById !== session?.user?.id) notFound();
 
   const rows = first.reqNo
     ? await db.mbpRequest.findMany({
-        where: { reqNo: first.reqNo, ...(session?.user?.role === "EMPLOYEE" ? { createdById: session.user.id } : {}) },
+        where: { reqNo: first.reqNo, ...(ownOnly ? { createdById: session?.user?.id } : {}) },
         select: { id: true, itemName: true, unit: true, qty: true, note: true, status: true, decidedAt: true },
         orderBy: { createdAt: "asc" },
       })
@@ -41,7 +44,11 @@ export default async function RequisitionPrintPage({ params }: { params: Promise
               <td style={{ width: "16%", border: "none", textAlign: "left" }}>Req Number</td>
               <td style={{ width: "34%", border: "none", textAlign: "left" }}>: <strong>{first.reqNo ?? "-"}</strong></td>
               <td style={{ width: "16%", border: "none", textAlign: "left" }}>Tanggal</td>
-              <td style={{ border: "none", textAlign: "left" }}>: {first.createdAt.toLocaleDateString("id-ID")}</td>
+              <td style={{ border: "none", textAlign: "left" }}>: {dateWib(first.createdAt)}</td>
+            </tr>
+            <tr>
+              <td style={{ border: "none", textAlign: "left" }}>Klien</td>
+              <td colSpan={3} style={{ border: "none", textAlign: "left" }}>: <strong>{first.clientName ?? "-"}</strong></td>
             </tr>
             <tr>
               <td style={{ border: "none", textAlign: "left" }}>Project</td>
@@ -52,8 +59,8 @@ export default async function RequisitionPrintPage({ params }: { params: Promise
             <tr>
               <td style={{ border: "none", textAlign: "left" }}>Atas Permintaan</td>
               <td style={{ border: "none", textAlign: "left" }}>: {first.requesterName}</td>
-              <td style={{ border: "none" }} />
-              <td style={{ border: "none" }} />
+              <td style={{ border: "none", textAlign: "left" }}>{first.trxNo && "Transaction Number"}</td>
+              <td style={{ border: "none", textAlign: "left" }}>{first.trxNo && `: ${first.trxNo}`}</td>
             </tr>
           </tbody>
         </table>
@@ -61,7 +68,7 @@ export default async function RequisitionPrintPage({ params }: { params: Promise
       signLeftLabel="Requested by"
       signLeftName={first.requesterName}
       signRightLabel="Approved by"
-      approvedNote={approved ? `Disetujui di sistem${decidedAt ? ` pada ${decidedAt.toLocaleDateString("id-ID")}` : ""}` : undefined}
+      approvedNote={approved ? `Disetujui di sistem${decidedAt ? ` pada ${dateWib(decidedAt)}` : ""}` : undefined}
     >
       <table>
         <thead>

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { ymdWib } from "@/lib/dates";
 import { PenggajianTabs } from "@/components/PenggajianTabs";
 
 // bayarGaji does two sequential DB round trips per employee it pays — for a
@@ -34,7 +35,7 @@ export default async function PenggajianPage() {
         attendance: { where: { date: { gte: attendanceWindowStart() } }, select: { date: true, status: true, lateMin: true } },
         overtimeDays: { orderBy: { date: "asc" } },
         assignments: { select: { cost: true, status: true, period: true } },
-        thrPayments: { where: { year: new Date().getFullYear() }, select: { amount: true } },
+        thrPayments: { where: { year: Number(ymdWib(new Date()).slice(0, 4)) }, select: { amount: true } },
       },
       orderBy: { name: "asc" },
     }),

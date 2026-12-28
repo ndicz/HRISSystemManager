@@ -82,6 +82,7 @@ export default async function SlipBatchPrintPage({
                     <tr><td>Gaji pokok</td><td>{formatRp(p.gajiPokok)}</td></tr>
                     <tr><td>Lembur reguler</td><td>{formatRp(p.lemburReguler)}</td></tr>
                     <tr><td>Lembur hari libur</td><td>{formatRp(p.lemburMerah)}</td></tr>
+                    {p.lembur - p.lemburReguler - p.lemburMerah !== 0 && <tr><td>Lembur (penyesuaian manual)</td><td>{formatRp(p.lembur - p.lemburReguler - p.lemburMerah)}</td></tr>}
                     <tr><td>Bonus</td><td>{formatRp(p.allowance)}</td></tr>
                     {p.penugasanTambahan > 0 && <tr><td>Penugasan tambahan</td><td>{formatRp(p.penugasanTambahan)}</td></tr>}
                     <tr><td>Potongan izin</td><td>-{formatRp(p.potonganIzin)}</td></tr>
@@ -93,6 +94,7 @@ export default async function SlipBatchPrintPage({
                       <td>Potongan kasbon{emp.kasbonCicilan > 1 ? ` (cicilan ${emp.kasbonCicilan}x dari total ${formatRp(emp.kasbon)})` : ""}</td>
                       <td>-{formatRp(p.kasbonBulanIni)}</td>
                     </tr>
+                    {p.potonganMasaKerja > 0 && <tr><td>Potongan masa kerja (masuk/keluar di tengah periode)</td><td>-{formatRp(p.potonganMasaKerja)}</td></tr>}
                     <tr className="total"><td>Total diterima</td><td>{formatRp(p.total)}</td></tr>
                   </>
                 ) : (
@@ -111,6 +113,7 @@ export default async function SlipBatchPrintPage({
                       <td>Potongan kasbon{emp.kasbonCicilan > 1 ? ` (cicilan ${emp.kasbonCicilan}x dari total ${formatRp(emp.kasbon)})` : ""}</td>
                       <td>-{formatRp(p.kasbonBulanIni)}</td>
                     </tr>
+                    {p.potonganMasaKerja > 0 && <tr><td>Potongan masa kerja (masuk/keluar di tengah periode)</td><td>-{formatRp(p.potonganMasaKerja)}</td></tr>}
                     <tr className="total"><td>Total diterima</td><td>{formatRp(p.total)}</td></tr>
                   </>
                 )}

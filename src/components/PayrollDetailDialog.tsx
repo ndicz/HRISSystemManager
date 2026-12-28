@@ -137,6 +137,7 @@ export function PayrollDetailDialog({
         { key: "terlambat", label: "Potongan terlambat", amount: -p.potonganTerlambat },
         { key: "lemburReguler", label: "Lembur reguler", amount: p.lemburReguler },
         { key: "lemburMerah", label: "Lembur merah", amount: p.lemburMerah },
+        ...(p.lembur - p.lemburReguler - p.lemburMerah !== 0 ? [{ key: "lemburManual", label: "Lembur (penyesuaian manual)", amount: p.lembur - p.lemburReguler - p.lemburMerah }] : []),
         { key: "allowance", label: "Bonus", amount: p.allowance },
       ]
     : [
@@ -150,6 +151,7 @@ export function PayrollDetailDialog({
         { key: "lembur", label: "Lembur", amount: p.lembur },
         { key: "allowance", label: "Bonus", amount: p.allowance },
       ];
+  if (p.potonganMasaKerja > 0) rows.push({ key: "masaKerja", label: "Potongan masa kerja (masuk/keluar di tengah periode)", amount: -p.potonganMasaKerja });
   rows.push(
     { key: "penugasan", label: "Penugasan tambahan", amount: p.penugasanTambahan, editable: penugasanTambahanEdit },
     { key: "bpjsKes", label: "Potongan BPJS Kesehatan", amount: -p.bpjsKesehatan, editable: bpjsKesEdit },

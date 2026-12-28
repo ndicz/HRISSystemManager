@@ -3,12 +3,13 @@
 import { UserError } from "@/lib/userError";
 import { db } from "@/lib/db";
 import { requireAccess } from "@/lib/authz";
-import { MBP_OFFICE_DENY } from "@/lib/rbac";
+import { MBP_OFFICE_DENY, mbpRoleOf, canAccess } from "@/lib/rbac";
+import { auth } from "@/auth";
 import { revalidatePath } from "next/cache";
 import { baseSalary } from "@/lib/payroll";
-import { invoiceBjTotal, invoiceBjPpn } from "@/lib/finance";
+import { invoiceBjSubtotal, invoiceBjTotal, invoiceBjPpn } from "@/lib/finance";
 import { suggestNextAccountCode } from "@/lib/coa";
-import { nextInvoiceBjNo, lastOutsourcingInvoiceSeq, retryOnDuplicateNumber } from "@/lib/docNumber";
+import { nextInvoiceBjNo, nextTrxNo, lastOutsourcingInvoiceSeq, retryOnDuplicateNumber } from "@/lib/docNumber";
 import { assertPeriodOpen } from "@/lib/periodLock";
 
 // Invoice status only ever moves forward one step; lunas and dibatalkan are
@@ -16,6 +17,7 @@ import { assertPeriodOpen } from "@/lib/periodLock";
 const NEXT_INVOICE_STATUS: Record<string, "terkirim" | "lunas" | undefined> = { draft: "terkirim", terkirim: "lunas" };
 const STATUS_CHANGED_MESSAGE = "Status invoice ini sudah berubah (mungkin baru diproses orang lain) — muat ulang halaman.";
 
+const CLIENT_FUNDS_CODE = "4001";
 const PPN_ACCOUNT_NAME = "Utang PPN Keluaran";
 const ppnDesc = (invoiceNo: string) => "PPN Keluaran " + invoiceNo;
 
@@ -34,6 +36,32 @@ async function ppnAccount() {
   }
 }
 
+// Where an invoice payment is booked: the "Dana Klien" income account
+// (created on first use) and Kas Besar. Without a Kas Besar the payment
+// can't be recorded, so the invoice must not turn lunas — it used to do so
+// silently, leaving the money out of Kas.
+async function invoicePaymentTarget() {
+  const cashAccount = await db.cashAccount.findFirst({ where: { kind: "besar" } });
+  if (!cashAccount) throw new UserError("Pembayaran belum bisa dicatat: belum ada rekening Kas Besar. Tambahkan dulu di halaman Kas, lalu coba lagi.");
+  let account = await db.account.findUnique({ where: { code: CLIENT_FUNDS_CODE } });
+  if (!account) {
+    try {
+      account = await db.account.create({ data: { code: CLIENT_FUNDS_CODE, name: "Dana Klien", type: "pendapatan" } });
+    } catch {
+      account = await db.account.findUnique({ where: { code: CLIENT_FUNDS_CODE } }); // someone else just created it
+    }
+  }
+  if (!account) throw new UserError("Pembayaran belum bisa dicatat: akun Dana Klien (4001) gagal dibuat. Coba lagi.");
+  return { account, cashAccount };
+}
+
+const paymentDesc = (invoiceNo: string) => "Pembayaran " + invoiceNo + " (";
+
+// The Kas entry an invoice's payment made. Null for invoices paid while
+// account 4001 was missing: nothing was booked, so there's nothing to reverse.
+const postedPayment = (invoiceNo: string) =>
+  db.transaction.findFirst({ where: { source: "invoice", type: "masuk", desc: { startsWith: paymentDesc(invoiceNo) } } });
+
 export async function addClient(formData: FormData) {
   await requireAccess("/klien");
 
@@ -42,6 +70,7 @@ export async function addClient(formData: FormData) {
   const feeType = String(formData.get("feeType") ?? "percent");
   const feeValue = Math.max(0, parseInt(String(formData.get("feeValue") ?? "0"), 10) || 0);
   if (!name) throw new UserError("Nama klien wajib diisi.");
+  if (await db.client.findFirst({ where: { name: { equals: name, mode: "insensitive" } } })) throw new UserError(`Klien "${name}" sudah ada.`);
 
   const now = new Date();
   const nextYear = new Date(now);
@@ -64,6 +93,7 @@ export async function updateClient(id: string, formData: FormData) {
   const feeType = String(formData.get("feeType") ?? "percent");
   const feeValue = Math.max(0, parseInt(String(formData.get("feeValue") ?? "0"), 10) || 0);
   if (!name) throw new UserError("Nama klien wajib diisi.");
+  if (await db.client.findFirst({ where: { name: { equals: name, mode: "insensitive" }, id: { not: id } } })) throw new UserError(`Klien "${name}" sudah ada.`);
 
   await db.client.update({
     where: { id },
@@ -87,16 +117,18 @@ export async function deleteClient(id: string) {
 
   const client = await db.client.findUnique({
     where: { id },
-    include: { _count: { select: { employees: true, invoices: true, invoicesBj: true } } },
+    include: { _count: { select: { employees: true, invoices: true, invoicesBj: true, mbps: true, mbpRequests: true } } },
   });
   if (!client) return;
 
-  const { employees, invoices, invoicesBj } = client._count;
-  if (employees > 0 || invoices > 0 || invoicesBj > 0) {
+  const { employees, invoices, invoicesBj, mbps, mbpRequests } = client._count;
+  if (employees > 0 || invoices > 0 || invoicesBj > 0 || mbps > 0 || mbpRequests > 0) {
     const parts = [];
     if (employees > 0) parts.push(`${employees} karyawan`);
     if (invoices > 0) parts.push(`${invoices} invoice outsourcing`);
     if (invoicesBj > 0) parts.push(`${invoicesBj} invoice barang & jasa`);
+    if (mbps > 0) parts.push(`${mbps} MBP/penawaran`);
+    if (mbpRequests > 0) parts.push(`${mbpRequests} permintaan barang`);
     throw new UserError(`Klien tidak bisa dihapus — masih ada ${parts.join(", ")} yang terhubung. Pindahkan/hapus dulu sebelum menghapus klien ini.`);
   }
 
@@ -116,7 +148,8 @@ export async function deleteClient(id: string) {
 // editable later from the Klien page) so invoicing never blocks on having
 // set that up first.
 export async function findOrCreateClientByName(name: string): Promise<{ id: string; name: string }> {
-  await requireAccess(["/klien", "/mbp"], { denyRoles: MBP_OFFICE_DENY });
+  const { user } = await requireAccess(["/klien", "/mbp"]);
+  if ((MBP_OFFICE_DENY as string[]).includes(mbpRoleOf(user.role, user.mbpView))) throw new UserError("Akun Anda tidak punya akses untuk aksi ini.");
 
   const trimmed = name.trim();
   if (!trimmed) throw new UserError("Nama klien wajib diisi.");
@@ -148,10 +181,11 @@ export async function addInvoiceBj(formData: FormData) {
     const desc = String(formData.get(`desc${i}`) ?? "").trim();
     if (!desc) continue;
     const qty = Math.max(1, parseInt(String(formData.get(`qty${i}`) ?? "1"), 10) || 1);
-    const price = Math.max(0, parseInt(String(formData.get(`price${i}`) ?? "0"), 10) || 0);
+    const price = parseInt(String(formData.get(`price${i}`) ?? "0"), 10) || 0; // negative = a diskon line
     items.push({ desc, qty, price });
   }
   if (items.length === 0) throw new UserError("Minimal 1 item wajib diisi.");
+  if (invoiceBjSubtotal(items) < 0) throw new UserError("Potongan tidak boleh lebih besar dari total item.");
 
   const jobTitle = String(formData.get("jobTitle") ?? "").trim() || null;
   const discountDesc = String(formData.get("discountDesc") ?? "").trim() || null;
@@ -161,20 +195,24 @@ export async function addInvoiceBj(formData: FormData) {
   const dueDate = new Date();
   dueDate.setDate(dueDate.getDate() + 14);
 
-  const { invoiceNo } = await retryOnDuplicateNumber(async () => db.invoiceBj.create({
-    data: {
-      invoiceNo: await nextInvoiceBjNo(),
-      clientId,
-      date: new Date(),
-      dueDate,
-      withPpn,
-      jobTitle,
-      discountDesc,
-      discountPercent,
-      signerName,
-      items: { create: items },
-    },
-  }));
+  const { invoiceNo } = await retryOnDuplicateNumber(async () => {
+    const invoiceNo = await nextInvoiceBjNo();
+    return db.$transaction(async (tx) => tx.invoiceBj.create({
+      data: {
+        invoiceNo,
+        trxNo: await nextTrxNo(tx),
+        clientId,
+        date: new Date(),
+        dueDate,
+        withPpn,
+        jobTitle,
+        discountDesc,
+        discountPercent,
+        signerName,
+        items: { create: items },
+      },
+    }));
+  });
 
   await db.auditLog.create({
     data: { userId: session.user.id, action: "invoiceBj.create", entity: "InvoiceBj", entityId: invoiceNo },
@@ -204,10 +242,11 @@ export async function updateInvoiceBj(id: string, formData: FormData) {
     const desc = String(formData.get(`desc${i}`) ?? "").trim();
     if (!desc) continue;
     const qty = Math.max(1, parseInt(String(formData.get(`qty${i}`) ?? "1"), 10) || 1);
-    const price = Math.max(0, parseInt(String(formData.get(`price${i}`) ?? "0"), 10) || 0);
+    const price = parseInt(String(formData.get(`price${i}`) ?? "0"), 10) || 0; // negative = a diskon line
     items.push({ desc, qty, price });
   }
   if (items.length === 0) throw new UserError("Minimal 1 item wajib diisi.");
+  if (invoiceBjSubtotal(items) < 0) throw new UserError("Potongan tidak boleh lebih besar dari total item.");
 
   const jobTitle = String(formData.get("jobTitle") ?? "").trim() || null;
   const discountDesc = String(formData.get("discountDesc") ?? "").trim() || null;
@@ -235,7 +274,13 @@ export async function updateInvoiceBj(id: string, formData: FormData) {
 }
 
 export async function advanceInvoiceBjStatus(id: string, fromStatus: string) {
-  await requireAccess("/klien");
+  const session = await auth();
+  if (!session?.user) throw new Error("Unauthorized");
+  if (!canAccess(session.user.role, "/klien", session.user.pageAccess)) {
+    // Marketing confirms the payment of a penawaran's invoice from the MBP page
+    const fromMbp = session.user.role === "MARKETING" && (await db.mbp.count({ where: { invoiceBjId: id } })) > 0;
+    if (!fromMbp) throw new UserError("Akun Anda tidak punya akses untuk aksi ini.");
+  }
 
   const inv = await db.invoiceBj.findUnique({ where: { id }, include: { items: true, client: true } });
   if (!inv) return;
@@ -252,9 +297,8 @@ export async function advanceInvoiceBjStatus(id: string, fromStatus: string) {
 
   const total = invoiceBjTotal(inv.items, inv.discountPercent, inv.withPpn, inv.ppnPercent);
   const ppn = invoiceBjPpn(inv.items, inv.discountPercent, inv.withPpn, inv.ppnPercent);
-  const [account, cashAccount, ppnAcc] = next === "lunas"
-    ? await Promise.all([db.account.findUnique({ where: { code: "4001" } }), db.cashAccount.findFirst({ where: { kind: "besar" } }), ppn > 0 ? ppnAccount() : null])
-    : [null, null, null];
+  const target = next === "lunas" ? await invoicePaymentTarget() : null;
+  const ppnAcc = target && ppn > 0 ? await ppnAccount() : null;
   const keterangan = inv.client.name + (inv.jobTitle ? " — " + inv.jobTitle : "");
 
   await db.$transaction(async (tx) => {
@@ -262,21 +306,21 @@ export async function advanceInvoiceBjStatus(id: string, fromStatus: string) {
     // only one wins the transition (and the Kas entry that comes with it).
     const moved = await tx.invoiceBj.updateMany({ where: { id, status: inv.status }, data: { status: next } });
     if (moved.count === 0) throw new UserError(STATUS_CHANGED_MESSAGE);
-    if (account && cashAccount) {
+    if (target) {
       await tx.transaction.create({
         data: {
           date: new Date(),
-          accountCoaId: account.id,
-          cashAccountId: cashAccount.id,
+          accountCoaId: target.account.id,
+          cashAccountId: target.cashAccount.id,
           source: "invoice",
-          desc: "Pembayaran " + inv.invoiceNo + " (" + keterangan + ")",
+          desc: paymentDesc(inv.invoiceNo) + keterangan + ")",
           amount: ppnAcc ? total - ppn : total,
           type: "masuk",
         },
       });
       if (ppnAcc) {
         await tx.transaction.create({
-          data: { date: new Date(), accountCoaId: ppnAcc.id, cashAccountId: cashAccount.id, source: "invoice", desc: ppnDesc(inv.invoiceNo), amount: ppn, type: "masuk" },
+          data: { date: new Date(), accountCoaId: ppnAcc.id, cashAccountId: target.cashAccount.id, source: "invoice", desc: ppnDesc(inv.invoiceNo), amount: ppn, type: "masuk" },
         });
       }
     }
@@ -323,31 +367,28 @@ export async function cancelInvoiceBj(id: string) {
   if (inv.status !== "lunas") throw new UserError("Invoice ini belum lunas — hapus langsung saja, tidak perlu dibatalkan.");
   await assertPeriodOpen();
 
-  const total = invoiceBjTotal(inv.items, inv.discountPercent, inv.withPpn, inv.ppnPercent);
-  const account = await db.account.findUnique({ where: { code: "4001" } });
-  const cashAccount = await db.cashAccount.findFirst({ where: { kind: "besar" } });
-  // Reverse exactly what the payment posted: invoices paid before PPN was
-  // split out booked the whole total to 4001.
+  // Reverse exactly what the payment posted, where it was posted.
+  const paid = await postedPayment(inv.invoiceNo);
   const ppnPosted = await db.transaction.findFirst({ where: { desc: ppnDesc(inv.invoiceNo), type: "masuk" } });
   const keterangan = inv.client.name + (inv.jobTitle ? " — " + inv.jobTitle : "");
   await db.$transaction(async (tx) => {
     const moved = await tx.invoiceBj.updateMany({ where: { id, status: "lunas" }, data: { status: "dibatalkan" } });
     if (moved.count === 0) throw new UserError(STATUS_CHANGED_MESSAGE);
-    if (account && cashAccount) {
+    if (paid) {
       await tx.transaction.create({
         data: {
           date: new Date(),
-          accountCoaId: account.id,
-          cashAccountId: cashAccount.id,
+          accountCoaId: paid.accountCoaId,
+          cashAccountId: paid.cashAccountId,
           source: "invoice",
           desc: "Pembatalan invoice " + inv.invoiceNo + " (" + keterangan + ")",
-          amount: ppnPosted ? total - ppnPosted.amount : total,
+          amount: paid.amount,
           type: "keluar",
         },
       });
       if (ppnPosted) {
         await tx.transaction.create({
-          data: { date: new Date(), accountCoaId: ppnPosted.accountCoaId, cashAccountId: cashAccount.id, source: "invoice", desc: "Pembatalan " + ppnDesc(inv.invoiceNo), amount: ppnPosted.amount, type: "keluar" },
+          data: { date: new Date(), accountCoaId: ppnPosted.accountCoaId, cashAccountId: ppnPosted.cashAccountId, source: "invoice", desc: "Pembatalan " + ppnDesc(inv.invoiceNo), amount: ppnPosted.amount, type: "keluar" },
         });
       }
     }
@@ -429,9 +470,7 @@ export async function advanceInvoiceStatus(id: string, fromStatus: string) {
   if (next === "lunas") await assertPeriodOpen();
   const now = new Date();
 
-  const [account, cashAccount] = next === "lunas"
-    ? await Promise.all([db.account.findUnique({ where: { code: "4001" } }), db.cashAccount.findFirst({ where: { kind: "besar" } })])
-    : [null, null];
+  const target = next === "lunas" ? await invoicePaymentTarget() : null;
   const periodLabel = new Date(inv.period + "-01T00:00:00").toLocaleDateString("id-ID", { month: "long", year: "numeric" });
   const keterangan = inv.client.name + " — Jasa Outsourcing " + periodLabel;
 
@@ -445,14 +484,14 @@ export async function advanceInvoiceStatus(id: string, fromStatus: string) {
       },
     });
     if (moved.count === 0) throw new UserError(STATUS_CHANGED_MESSAGE);
-    if (account && cashAccount) {
+    if (target) {
       await tx.transaction.create({
         data: {
           date: now,
-          accountCoaId: account.id,
-          cashAccountId: cashAccount.id,
+          accountCoaId: target.account.id,
+          cashAccountId: target.cashAccount.id,
           source: "invoice",
-          desc: "Pembayaran " + inv.invoiceNo + " (" + keterangan + ")",
+          desc: paymentDesc(inv.invoiceNo) + keterangan + ")",
           amount: inv.total,
           type: "masuk",
         },
@@ -514,22 +553,21 @@ export async function cancelInvoice(id: string) {
   if (inv.status !== "lunas") throw new UserError("Invoice ini belum lunas — hapus langsung saja, tidak perlu dibatalkan.");
   await assertPeriodOpen();
 
-  const account = await db.account.findUnique({ where: { code: "4001" } });
-  const cashAccount = await db.cashAccount.findFirst({ where: { kind: "besar" } });
+  const paid = await postedPayment(inv.invoiceNo);
   const periodLabel = new Date(inv.period + "-01T00:00:00").toLocaleDateString("id-ID", { month: "long", year: "numeric" });
   const keterangan = inv.client.name + " — Jasa Outsourcing " + periodLabel;
   await db.$transaction(async (tx) => {
     const moved = await tx.invoice.updateMany({ where: { id, status: "lunas" }, data: { status: "dibatalkan" } });
     if (moved.count === 0) throw new UserError(STATUS_CHANGED_MESSAGE);
-    if (account && cashAccount) {
+    if (paid) {
       await tx.transaction.create({
         data: {
           date: new Date(),
-          accountCoaId: account.id,
-          cashAccountId: cashAccount.id,
+          accountCoaId: paid.accountCoaId,
+          cashAccountId: paid.cashAccountId,
           source: "invoice",
           desc: "Pembatalan invoice " + inv.invoiceNo + " (" + keterangan + ")",
-          amount: inv.total,
+          amount: paid.amount,
           type: "keluar",
         },
       });

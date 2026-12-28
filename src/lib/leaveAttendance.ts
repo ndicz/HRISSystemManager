@@ -16,7 +16,7 @@ function leaveDays(start: Date, end: Date): Date[] {
   const d = new Date(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate());
   const last = new Date(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate());
   while (d <= last) {
-    days.push(new Date(d));
+    if (d.getDay() !== 0) days.push(new Date(d)); // Sundays aren't leave days
     d.setDate(d.getDate() + 1);
   }
   return days;

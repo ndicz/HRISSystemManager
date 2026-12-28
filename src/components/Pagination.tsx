@@ -13,6 +13,14 @@ export function usePagedRows<T>(rows: T[], pageSize = PAGE_SIZE) {
   return { paged, page: clamped, setPage, totalItems: rows.length, pageSize };
 }
 
+// Fills the space of the missing rows on a last, shorter page, so the page
+// buttons under the table stay where they are. Goes right after a table
+// whose rows all have the height --row-h (.steady).
+export function PageFiller({ shown, totalItems, pageSize }: { shown: number; totalItems: number; pageSize: number }) {
+  if (totalItems <= pageSize || shown >= pageSize) return null;
+  return <div aria-hidden="true" style={{ height: `calc(${pageSize - shown} * var(--row-h))` }} />;
+}
+
 export function Pagination({
   page,
   totalItems,
@@ -37,7 +45,7 @@ export function Pagination({
         <button type="button" className="btn btn-secondary" disabled={page <= 1} onClick={() => onChange(page - 1)}>
           Sebelumnya
         </button>
-        <span style={{ fontSize: 13, opacity: 0.7 }}>Halaman {page} / {totalPages}</span>
+        <span style={{ fontSize: 13, opacity: 0.7, minWidth: 96, textAlign: "center", fontVariantNumeric: "tabular-nums" }}>Halaman {page} / {totalPages}</span>
         <button type="button" className="btn btn-secondary" disabled={page >= totalPages} onClick={() => onChange(page + 1)}>
           Berikutnya
         </button>

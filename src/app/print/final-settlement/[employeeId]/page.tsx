@@ -56,6 +56,7 @@ export default async function FinalSettlementPrintPage({
           <tr><td>Potongan absensi (s.d. tanggal resign)</td><td>-{formatRp(p.potonganAbsensi)}</td></tr>
           <tr><td>Potongan BPJS Kesehatan</td><td>-{formatRp(p.bpjsKesehatan)}</td></tr>
           <tr><td>Potongan BPJS Ketenagakerjaan</td><td>-{formatRp(p.bpjsKetenagakerjaan)}</td></tr>
+          {p.potonganMasaKerja > 0 && <tr><td>Potongan masa kerja (hari setelah tanggal resign)</td><td>-{formatRp(p.potonganMasaKerja)}</td></tr>}
           <tr><td>Pelunasan kasbon penuh</td><td>-{formatRp(p.kasbonBulanIni)}</td></tr>
           <tr className="total"><td>Total diterima (settlement akhir)</td><td>{formatRp(p.total)}</td></tr>
         </tbody>

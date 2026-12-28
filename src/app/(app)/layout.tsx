@@ -1,6 +1,7 @@
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
+import { mbpRoleOf } from "@/lib/rbac";
 import { Sidebar } from "@/components/Sidebar";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -13,9 +14,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // recomputes on every navigation/reload — good enough for a badge count,
   // no separate polling/push mechanism.
   let mbpPending = 0;
-  if (["ADMIN", "FINANCE"].includes(session.user.role)) {
+  const mbpRole = mbpRoleOf(session.user.role, session.user.mbpView);
+  if (["ADMIN", "FINANCE"].includes(mbpRole)) {
     mbpPending = await db.mbpRequest.count({ where: { status: "menunggu" } });
-  } else if (session.user.role === "EMPLOYEE") {
+  } else if (mbpRole === "EMPLOYEE") {
     mbpPending = await db.mbpRequest.count({ where: { status: "menunggu", createdById: session.user.id } });
   }
 

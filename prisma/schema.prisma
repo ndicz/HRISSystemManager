@@ -30,8 +30,8 @@ model User {
   // to the role's default pages; non-empty overrides the role default.
   pageAccess   String[]   @default([])
   // Narrow view of the MBP page for a role EMPLOYEE login: "penawaran" =
-  // only the selling price (Nilai Penawaran), "cost" = only the cost (Nilai
-  // MBP). null = the role's usual MBP page. Used so whoever fills one side
+  // only the selling price (Nilai Penawaran), "cost" = Admin MBP: the
+  // whole MBP side, without selling prices (lib/rbac mbpRoleOf). null = the role's usual MBP page. Used so whoever fills one side
   // can't see the other and work out the profit.
   mbpView      String?
   totpSecret   String? // base32 — set once 2FA setup starts, kept even while unconfirmed
@@ -93,7 +93,7 @@ model Position {
 }
 
 model Client {
-  id            String      @id @default(cuid())
+  id            String       @id @default(cuid())
   name          String
   pic           String
   picPhone      String?
@@ -101,13 +101,14 @@ model Client {
   contractStart DateTime
   contractEnd   DateTime
   feeType       String // "percent" | "flat"
-  feeValue      Int
+  feeValue      BigInt
   employees     Employee[]
   invoicesBj    InvoiceBj[]
   invoices      Invoice[]
   mbps          Mbp[]
+  mbpRequests   MbpRequest[]
   lead          Lead?
-  createdAt     DateTime    @default(now())
+  createdAt     DateTime     @default(now())
 }
 
 // ── Employees & lifecycle ──────────────────────────────────────────────
@@ -413,9 +414,9 @@ model Invoice {
   status          String    @default("draft") // draft | terkirim | lunas
   dueDate         DateTime?
   docHandoverDate DateTime? // tanggal dokumen invoice fisik diserahkan ke klien
-  gajiTotal       Int
-  feeTotal        Int
-  total           Int
+  gajiTotal       BigInt
+  feeTotal        BigInt
+  total           BigInt
   sentAt          DateTime?
   paidAt          DateTime?
   createdAt       DateTime  @default(now())
@@ -441,6 +442,7 @@ model InvoiceBj {
   status          String          @default("draft") // draft | terkirim | lunas
   items           InvoiceBjItem[]
   mbp             Mbp?
+  trxNo           String? // Transaction Number, taken from the MBP it was made from
   createdAt       DateTime        @default(now())
 
   @@index([clientId])
@@ -453,20 +455,20 @@ model InvoiceBjItem {
   invoice   InvoiceBj @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   desc      String
   qty       Int
-  price     Int
+  price     BigInt
 }
 
 // ── Finance: COA, cash accounts, transactions, payables ────────────────
 
 model Account {
-  id     String @id @default(cuid())
-  code   String @unique
+  id     String  @id @default(cuid())
+  code   String  @unique
   name   String
   // Standard 5-category COA classification: "aset" | "kewajiban" | "modal"
   // | "pendapatan" | "beban" (see src/lib/coa.ts). Only pendapatan/beban
   // feed Laba Rugi — aset/kewajiban/modal are balance-sheet categories.
   type   String
-  budget Int? // monthly budget, for "beban" accounts
+  budget BigInt? // monthly budget, for "beban" accounts
 
   transactions Transaction[]
 }
@@ -474,7 +476,7 @@ model Account {
 model CashAccount {
   id      String @id @default(cuid())
   name    String
-  opening Int    @default(0)
+  opening BigInt @default(0)
   kind    String @default("besar") // "kecil" | "besar" — memisahkan kas kecil (petty cash) dari kas besar (rekening bank/operasional)
 
   transactions Transaction[]
@@ -488,7 +490,7 @@ model Transaction {
   cashAccountId String
   cashAccount   CashAccount @relation(fields: [cashAccountId], references: [id])
   desc          String
-  amount        Int
+  amount        BigInt
   type          String // "masuk" | "keluar"
   isTransfer    Boolean     @default(false)
   // Which module posted this automatically ("gaji", "thr", "penugasan",
@@ -509,7 +511,7 @@ model Payable {
   id         String    @id @default(cuid())
   vendorName String
   desc       String
-  amount     Int
+  amount     BigInt
   dueDate    DateTime
   status     String    @default("belum") // "belum" | "lunas"
   paidAt     DateTime?
@@ -532,7 +534,7 @@ model InventoryItem {
   name        String
   unit        String // satuan, mis. "unit", "pcs", "set"
   qty         Int                @default(0) // stok saat ini
-  price       Int // harga satuan sekarang (Rp) — dipakai sebagai default saat permintaan baru
+  price       BigInt // harga satuan sekarang (Rp) — dipakai sebagai default saat permintaan baru
   category    String?
   active      Boolean            @default(true) // nonaktifkan barang tanpa menghapusnya — tetap muncul di riwayat, tidak lagi bisa diambil
   // false = barang "beli sesuai permintaan" — tidak dibatasi/dikurangi stok saat diambil, dan tidak dihitung ke Total Nilai Stok (mis. jasa/pembelian khusus per pengambilan). true = stok fisik seperti biasa (qty dikurangi tiap diambil).
@@ -558,7 +560,7 @@ model InventoryRequest {
   item          InventoryItem @relation(fields: [itemId], references: [id])
   itemName      String
   qty           Int
-  unitPrice     Int
+  unitPrice     BigInt
   requesterName String
   department    String?
   note          String?
@@ -593,7 +595,7 @@ model MbpRequest {
   itemName      String // snapshot; typed directly when itemId is null
   unit          String
   qty           Int
-  cost          Int // harga asli — snapshot dari InventoryItem.price, atau diketik manual untuk barang luar
+  cost          BigInt // harga asli — snapshot dari InventoryItem.price, atau diketik manual untuk barang luar
   requesterName String
   siteName      String?
   note          String?
@@ -607,6 +609,12 @@ model MbpRequest {
   // rows sharing the same reqNo ("RQ.WSP.001-12/2026"); older single-item
   // requests have no reqNo and print as a form of their own.
   reqNo         String?
+  trxNo         String? // Transaction Number (TRX-1226-001): one code shared by the request, its MBP/penawaran and invoice
+  // who the request is for — required when it's submitted; the name is kept
+  // as typed, clientId only when it matches an existing Client
+  clientId      String?
+  client        Client?        @relation(fields: [clientId], references: [id])
+  clientName    String?
   projectTitle  String? // judul project / "Requisition is"
   toDept        String? // tujuan, mis. "Purch WSP"
   division      String?
@@ -619,6 +627,7 @@ model MbpRequest {
   @@index([draftKey])
   @@index([mbpId])
   @@index([reqNo])
+  @@index([trxNo])
 }
 
 // Dokumen penawaran berharga yang dikirim ke klien. Item menyimpan cost
@@ -637,15 +646,19 @@ model Mbp {
   signerName       String?
   withPpn          Boolean      @default(true)
   ppnPercent       Int          @default(11) // manual tax rate, only applied when withPpn
-  ongkir           Int          @default(0) // ongkos kirim, baris ONGKIR di lembar budgeting plan
+  ongkir           BigInt       @default(0) // ongkos kirim, baris ONGKIR di lembar budgeting plan
   dllPercent       Int          @default(0) // "DLL" — persen dari total
   extraCosts       Json         @default("[]") // biaya lain-lain: [{ label, kind: percent|amount, value }]
   discountKind     String       @default("percent") // diskon under the tax: percent | amount
   discountValue    Float        @default(0)
+  negoPrice        BigInt? // harga setelah nego (sebelum PPN); kosong = tidak ada nego
   priceAccAt       DateTime? // harga penawaran di-ACC Marketing — baru boleh dicetak
   priceDraftAt     DateTime? // harga penawaran disimpan sebagai draft (belum ACC)
+  priceOpenAt      DateTime? // form harga sedang dibuka (diperbarui berkala); MBP terkunci selama itu
+  priceOpenById    String?
   companyKey       String? // perusahaan pada kop penawaran (lib/companies), dipilih saat ACC pertama
   isDraft          Boolean      @default(false) // MBP disimpan sebagai draft: belum bernomor, belum masuk Penawaran
+  trxNo            String? // Transaction Number, taken from the (first) request pulled in
   reqNo            String? // nomor request sumber (RQ.WSP.xxx), diturunkan dari request yang ditarik
   status           String       @default("draft") // "draft" | "terkirim" | "disetujui_klien" | "ditolak_klien" | "dibatalkan"
   items            MbpItem[]
@@ -667,10 +680,10 @@ model MbpItem {
   qty             Int
   spec            String? // spesifikasi barang
   unit            String? // satuan
-  otherCost       Int     @default(0) // biaya lain-lain per baris
+  otherCost       BigInt  @default(0) // biaya lain-lain per baris
   note            String? // keterangan/remarks, dibawa dari request
-  cost            Int // internal, tidak pernah dicetak di dokumen ke klien
-  price           Int // harga jual bermarkup — yang dicetak, dan yang jadi InvoiceBjItem.price saat konversi
+  cost            BigInt // internal, tidak pernah dicetak di dokumen ke klien
+  price           BigInt // harga jual bermarkup — yang dicetak, dan yang jadi InvoiceBjItem.price saat konversi
   sourceRequestId String? // MbpRequest asal baris ini
 }
 
@@ -683,7 +696,7 @@ model Lead {
   picPhone       String?
   picEmail       String?
   address        String?
-  estimatedValue Int            @default(0) // Rp, potensi nilai deal — dipakai untuk kartu ringkasan pipeline
+  estimatedValue BigInt         @default(0) // Rp, potensi nilai deal — dipakai untuk kartu ringkasan pipeline
   stage          String         @default("kontak_awal") // "kontak_awal" | "penawaran" | "negosiasi" | "deal" | "batal"
   lostReason     String? // diisi lewat aksi "Tandai Batal", bukan lewat pindah stage biasa
   clientId       String?        @unique

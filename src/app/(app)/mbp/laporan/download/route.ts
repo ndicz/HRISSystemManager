@@ -38,7 +38,7 @@ export async function GET(request: Request) {
   ring.addRow([]);
   ring.addRow(["Penawaran berhasil", b.count]).font = bold;
   for (const [label, v] of [
-    ["Nilai penawaran sebelum diskon", b.beforeDiscount], ["Diskon", -b.discount], ["Setelah diskon (sebelum PPN)", b.penawaran],
+    ["Nilai penawaran sebelum diskon", b.beforeDiscount], ["Diskon & nego", -b.discount], ["Setelah diskon & nego (sebelum PPN)", b.penawaran],
     ["Modal barang (nilai MBP)", -b.modal], [b.laba < 0 ? "Rugi" : "Laba", b.laba],
   ] as const) ring.addRow([label, v]).getCell(2).numFmt = RP;
   ring.addRow(["Margin", margin(b.laba, b.penawaran)]).getCell(2).numFmt = PCT;
@@ -49,6 +49,7 @@ export async function GET(request: Request) {
     row.getCell(3).numFmt = RP; row.getCell(4).numFmt = RP;
   }
   if (r.unpriced > 0) ring.addRow([`${r.unpriced} penawaran belum di-ACC harganya, tidak dihitung`]);
+  if (r.cancelled > 0) ring.addRow([`${r.cancelled} penawaran invoicenya dibatalkan, tidak dihitung`]);
   ring.addRow([]);
   ring.addRow(["Invoice (termasuk PPN)", "Jumlah invoice", "Nilai"]).font = bold;
   ring.addRow(["Lunas", r.invoices.lunas.count, r.invoices.lunas.amount]).getCell(3).numFmt = RP;
@@ -74,7 +75,7 @@ export async function GET(request: Request) {
   pen.columns = [
     { header: "No. penawaran", width: 22 }, { header: "Klien", width: 30 }, { header: "Tanggal", width: 12, style: { numFmt: "dd/mm/yyyy" } },
     { header: "Hasil", width: 16 }, { header: "Harga di-ACC", width: 13 },
-    { header: "Sebelum diskon", width: 18, style: { numFmt: RP } }, { header: "Diskon", width: 16, style: { numFmt: RP } },
+    { header: "Sebelum diskon", width: 18, style: { numFmt: RP } }, { header: "Diskon & nego", width: 16, style: { numFmt: RP } },
     { header: "Setelah diskon", width: 18, style: { numFmt: RP } }, { header: "Modal", width: 18, style: { numFmt: RP } },
     { header: "Laba", width: 18, style: { numFmt: RP } }, { header: "Margin", width: 10, style: { numFmt: PCT } },
     { header: "Invoice", width: 18 }, { header: "Status invoice", width: 16 },

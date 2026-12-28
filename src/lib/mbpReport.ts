@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { ymdWib } from "@/lib/dates";
 import { mbpBudgetOf, penawaranBudgetOf } from "@/lib/mbpValue";
 
 // Laporan laba rugi of the penawaran (MBP page, Laporan tab, ADMIN only).
@@ -7,8 +8,10 @@ import { mbpBudgetOf, penawaranBudgetOf } from "@/lib/mbpValue";
 // only passes through) minus the MBP grand total, the same rule as
 // mbpDocValues.
 
-export type Hasil = "berhasil" | "menunggu" | "gagal";
-export type InvoiceState = "lunas" | "belum_dibayar" | "belum_ada";
+// "dibatalkan": the client had agreed, but its paid invoice was cancelled and
+// the money given back, so it is listed without counting towards any total.
+export type Hasil = "berhasil" | "menunggu" | "gagal" | "dibatalkan";
+export type InvoiceState = "lunas" | "belum_dibayar" | "belum_ada" | "dibatalkan";
 
 export type ReportRow = {
   id: string; mbpNo: string; client: string; date: Date; hasil: Hasil; priced: boolean;
@@ -18,8 +21,6 @@ export type ReportRow = {
 
 export type ReportFilter = { from: Date; to: Date; klien: string | null };
 
-const WIB = 7 * 3_600_000;
-
 // "YYYY-MM-DD" (Jakarta day) to the start or the end of that day
 export function parseDay(s: string | null | undefined, endOfDay: boolean): Date | undefined {
   if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return undefined;
@@ -28,7 +29,6 @@ export function parseDay(s: string | null | undefined, endOfDay: boolean): Date 
   if (endOfDay) d.setTime(d.getTime() + 86_400_000 - 1);
   return d;
 }
-export const ymdWib = (d: Date) => new Date(d.getTime() + WIB).toISOString().slice(0, 10);
 
 export type Preset = "bulan" | "3bulan" | "tahun" | "custom";
 
@@ -69,11 +69,11 @@ export async function loadReportRows(f: ReportFilter): Promise<{ rows: ReportRow
     const pen = penawaranBudgetOf(m);
     const modal = mbpBudgetOf(m).grand;
     const priced = !!m.priceAccAt;
-    const hasil: Hasil = m.status === "disetujui_klien" ? "berhasil" : m.status === "ditolak_klien" ? "gagal" : "menunggu";
-    const invoice: InvoiceState = !m.invoiceBj ? "belum_ada" : m.invoiceBj.status === "lunas" ? "lunas" : "belum_dibayar";
+    const hasil: Hasil = m.invoiceBj?.status === "dibatalkan" ? "dibatalkan" : m.status === "disetujui_klien" ? "berhasil" : m.status === "ditolak_klien" ? "gagal" : "menunggu";
+    const invoice: InvoiceState = !m.invoiceBj ? "belum_ada" : m.invoiceBj.status === "lunas" ? "lunas" : m.invoiceBj.status === "dibatalkan" ? "dibatalkan" : "belum_dibayar";
     return {
       id: m.id, mbpNo: m.mbpNo, client: m.client?.name ?? m.clientNameManual ?? "-", date: m.date, hasil, priced,
-      beforeDiscount: priced ? pen.beforeDiscount : 0, discount: priced ? pen.discount : 0,
+      beforeDiscount: priced ? pen.beforeDiscount : 0, discount: priced ? pen.discount + pen.nego : 0, // diskon and the price lowered by nego
       penawaran: priced ? pen.afterDiscount : 0, modal, laba: priced ? pen.afterDiscount - modal : 0, tagihan: priced ? pen.grand : 0,
       invoice, invoiceNo: m.invoiceBj?.invoiceNo ?? null, invoiceDate: m.invoiceBj?.date ?? null,
     };
@@ -127,13 +127,13 @@ export function summarize(rows: ReportRow[], f: ReportFilter) {
     byClient.set(r.client, c);
   }
   const clients = [...byClient.values()].sort((a, b) => b.laba - a.laba);
-  return { bridge, outcome, invoices, months, clients, unpriced: rows.length - priced.length, total: rows.length };
+  return { bridge, outcome, invoices, months, clients, unpriced: rows.length - priced.length, cancelled: rows.filter((r) => r.hasil === "dibatalkan").length, total: rows.length };
 }
 
 export const margin = (laba: number, penawaran: number) => (penawaran > 0 ? (laba / penawaran) * 100 : 0);
 
-export const HASIL_LABEL: Record<Hasil, string> = { berhasil: "Berhasil", menunggu: "Menunggu klien", gagal: "Gagal" };
-export const INVOICE_LABEL: Record<InvoiceState, string> = { lunas: "Lunas", belum_dibayar: "Belum dibayar", belum_ada: "Belum ada" };
+export const HASIL_LABEL: Record<Hasil, string> = { berhasil: "Berhasil", menunggu: "Menunggu klien", gagal: "Gagal", dibatalkan: "Dibatalkan" };
+export const INVOICE_LABEL: Record<InvoiceState, string> = { lunas: "Lunas", belum_dibayar: "Belum dibayar", belum_ada: "Belum ada", dibatalkan: "Dibatalkan" };
 const MONTH = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 export const monthLabel = (key: string, withYear = false) => {
   const [y, m] = key.split("-").map(Number);

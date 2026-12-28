@@ -1,3 +1,4 @@
+import { dateWib } from "@/lib/dates";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requirePageAccess } from "@/lib/authz";
@@ -13,7 +14,7 @@ export default async function MbpPrintPage({ params }: { params: Promise<{ id: s
   if (!mbp) notFound();
 
   const clientName = mbp.client?.name ?? mbp.clientNameManual ?? "-";
-  const clientAddress = mbp.client?.address ?? "-";
+  const clientAddress = mbp.client?.address || "";
   // Cost is deliberately never read here — this is the client-facing
   // document, only qty/price/total (the marked-up sell price) are shown.
   // Not printable until Marketing has checked and ACC'd the prices.
@@ -38,14 +39,13 @@ export default async function MbpPrintPage({ params }: { params: Promise<{ id: s
       meta={
         <>
           No. Penawaran: <strong>{mbp.mbpNo}</strong>
+          {mbp.trxNo && <><br />Transaction Number: {mbp.trxNo}</>}
           <br />
           Kepada: <strong>{clientName}</strong>
+          {clientAddress && <><br />{clientAddress}</>}
+          {mbp.jobTitle && <><br />Nama Pekerjaan: <strong>{mbp.jobTitle}</strong></>}
           <br />
-          {clientAddress}
-          <br />
-          {mbp.jobTitle && <>Nama Pekerjaan: <strong>{mbp.jobTitle}</strong></>}
-          <br />
-          Tanggal: {mbp.date.toLocaleDateString("id-ID")}
+          Tanggal: {dateWib(mbp.date)}
         </>
       }
       signLeftLabel="Disetujui oleh"
@@ -94,6 +94,18 @@ export default async function MbpPrintPage({ params }: { params: Promise<{ id: s
               </tr>
               <tr>
                 <td colSpan={3} style={{ ...right, fontWeight: 600 }}>Harga setelah diskon</td>
+                <td style={{ fontWeight: 600 }}>{formatRp(b.afterDiscountOnly)}</td>
+              </tr>
+            </>
+          )}
+          {b.nego > 0 && (
+            <>
+              <tr>
+                <td colSpan={3} style={right}>Potongan harga (nego)</td>
+                <td>-{formatRp(b.nego)}</td>
+              </tr>
+              <tr>
+                <td colSpan={3} style={{ ...right, fontWeight: 600 }}>Harga setelah nego</td>
                 <td style={{ fontWeight: 600 }}>{formatRp(b.afterDiscount)}</td>
               </tr>
             </>

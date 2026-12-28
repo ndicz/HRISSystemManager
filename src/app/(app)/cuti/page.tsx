@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { withoutPersonal } from "@/lib/personal";
 import { AddLeaveDialog } from "@/components/AddLeaveDialog";
 import { CutiTable } from "@/components/CutiTable";
 import { cutiTerpakai } from "@/lib/leave";
@@ -40,7 +41,7 @@ export default async function CutiPage() {
         <AddLeaveDialog employees={employeeOptions} />
       </div>
 
-      <CutiTable requests={requests} />
+      <CutiTable requests={requests.map((r) => ({ ...r, employee: withoutPersonal(r.employee) }))} />
 
       <div className="card" style={{ marginTop: "var(--space-6)" }}>
         <div className="card-kicker" style={{ marginBottom: "var(--space-3)" }}>Kuota Cuti Karyawan</div>

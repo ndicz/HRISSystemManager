@@ -8,6 +8,9 @@ import { parseBpjsXlsx, type BpjsImportRow } from "@/lib/bpjsImport";
 import { mapLimit } from "@/lib/concurrency";
 import { assertPeriodOpen } from "@/lib/periodLock";
 import { nextEmpCode, isUniqueViolation } from "@/lib/empCode";
+import { kasTarget } from "@/lib/kasAccounts";
+import { forgetCachedAccount } from "@/auth";
+import { ymdWib } from "@/lib/dates";
 
 export async function addEmployee(formData: FormData) {
   const session = await requireAccess("/karyawan");
@@ -78,11 +81,19 @@ export async function resignEmployee(formData: FormData) {
   const resignDateRaw = String(formData.get("resignDate") ?? "");
   const resignReason = String(formData.get("resignReason") ?? "").trim();
   if (!employeeId || !resignDateRaw) throw new UserError("Tanggal resign wajib diisi.");
+  // resigning takes the person out of Absensi and Penggajian at once, so the date can't be in the future
+  if (resignDateRaw > ymdWib(new Date())) throw new UserError("Tanggal resign belum tiba. Isi setelah tanggalnya (atau pakai hari ini).");
 
   await db.employee.update({
     where: { id: employeeId },
     data: { status: "resign", resignDate: new Date(resignDateRaw), resignReason: resignReason || "-" },
   });
+  // someone who left can no longer sign in
+  const logins = await db.user.findMany({ where: { employeeId }, select: { id: true } });
+  if (logins.length > 0) {
+    await db.user.updateMany({ where: { employeeId }, data: { active: false } });
+    logins.forEach((u) => forgetCachedAccount(u.id));
+  }
 
   await db.auditLog.create({
     data: {
@@ -138,15 +149,15 @@ export async function deleteEmployee(id: string) {
 
   const emp = await db.employee.findUnique({
     where: { id },
-    include: { user: true, _count: { select: { attendance: true, payrollEntries: true, allowancePayments: true } } },
+    include: { user: true, _count: { select: { attendance: true, payrollEntries: true, allowancePayments: true, thrPayments: true } } },
   });
   if (!emp) return;
 
   if (emp.user) {
     throw new UserError("Karyawan ini punya akun login terhubung — hapus/lepas akunnya dulu di halaman Pengguna sebelum menghapus data karyawan.");
   }
-  const { attendance, payrollEntries, allowancePayments } = emp._count;
-  if (attendance > 0 || payrollEntries > 0 || allowancePayments > 0) {
+  const { attendance, payrollEntries, allowancePayments, thrPayments } = emp._count;
+  if (attendance > 0 || payrollEntries > 0 || allowancePayments > 0 || thrPayments > 0) {
     throw new UserError("Karyawan ini sudah punya riwayat absensi/gaji — gunakan \"Resign\" untuk menonaktifkan, bukan hapus, supaya riwayatnya tetap tersimpan.");
   }
 
@@ -587,9 +598,9 @@ export async function completeAssignment(id: string) {
   const paidViaPayroll = assignment.period != null && !payrollEntry?.paid;
   if (!paidViaPayroll && assignment.cost > 0) await assertPeriodOpen();
 
-  const [account, cashAccount] = paidViaPayroll
-    ? [null, null]
-    : await Promise.all([db.account.findFirst({ where: { code: "5007" } }), db.cashAccount.findFirst({ where: { kind: "besar" } })]);
+  const target = !paidViaPayroll && assignment.cost > 0 ? await kasTarget("penugasan") : null;
+  const account = target?.account ?? null;
+  const cashAccount = target?.cashAccount ?? null;
 
   await db.$transaction(async (tx) => {
     const moved = await tx.assignment.updateMany({ where: { id, status: { not: "selesai" } }, data: { status: "selesai" } });

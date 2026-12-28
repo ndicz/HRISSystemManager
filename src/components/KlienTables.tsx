@@ -1,7 +1,9 @@
 "use client";
 
+import { dateWib } from "@/lib/dates";
 import { useMemo, useState } from "react";
-import type { Client, Employee, InvoiceBj, InvoiceBjItem, Invoice } from "@prisma/client";
+import type { Employee } from "@prisma/client";
+import type { Client, InvoiceBj, InvoiceBjItem, Invoice } from "@/lib/rupiah";
 import { formatRp } from "@/lib/payroll";
 import { invoiceBjTotal } from "@/lib/finance";
 import { AddClientDialog } from "@/components/AddClientDialog";
@@ -27,7 +29,7 @@ function statusLabel(status: string) {
 }
 
 type ClientRow = Client & { employees: Employee[] };
-type InvoiceBjRow = InvoiceBj & { client: Client; items: InvoiceBjItem[] };
+type InvoiceBjRow = InvoiceBj & { client: Client; items: InvoiceBjItem[]; mbp?: { mbpNo: string; reqNo: string | null; requests: { trxNo: string | null }[] } | null };
 type InvoiceRow = Invoice & { client: Client };
 
 export function KlienTables({
@@ -54,7 +56,9 @@ export function KlienTables({
   const filteredBj = useMemo(() => {
     const needle = qBj.trim().toLowerCase();
     if (!needle) return invoicesBj;
-    return invoicesBj.filter((inv) => [inv.invoiceNo, inv.client.name, statusLabel(inv.status)].join(" ").toLowerCase().includes(needle));
+    return invoicesBj.filter((inv) => [
+      inv.invoiceNo, inv.trxNo, inv.client.name, statusLabel(inv.status), inv.mbp?.mbpNo, inv.mbp?.reqNo, ...(inv.mbp?.requests.map((r) => r.trxNo) ?? []),
+    ].join(" ").toLowerCase().includes(needle));
   }, [invoicesBj, qBj]);
 
   const filteredInvoices = useMemo(() => {
@@ -114,7 +118,7 @@ export function KlienTables({
         <input
           type="text"
           className="input"
-          placeholder="Cari no. invoice, klien..."
+          placeholder="Cari transaction number, no. invoice, klien..."
           value={qBj}
           onChange={(e) => setQBj(e.target.value)}
           style={{ marginBottom: "var(--space-3)", width: "100%", maxWidth: 320 }}
@@ -125,6 +129,7 @@ export function KlienTables({
           <table className="table">
             <thead>
               <tr>
+                <th>Transaction<br />Number</th>
                 <th>No. Invoice</th>
                 <th>Klien</th>
                 <th>Nama pekerjaan</th>
@@ -139,10 +144,11 @@ export function KlienTables({
             <tbody>
               {filteredBj.map((inv) => (
                 <tr key={inv.id}>
+                  <td className="trx-no">{inv.trxNo ?? "-"}</td>
                   <td>{inv.invoiceNo}</td>
                   <td>{inv.client.name}</td>
                   <td className="text-muted">{inv.jobTitle || "-"}</td>
-                  <td className="text-muted">{inv.date.toLocaleDateString("id-ID")}</td>
+                  <td className="text-muted">{dateWib(inv.date)}</td>
                   <td style={{ fontWeight: 600 }}>{formatRp(invoiceBjTotal(inv.items, inv.discountPercent, inv.withPpn, inv.ppnPercent))}</td>
                   <td><span className={statusTag(inv.status)}>{statusLabel(inv.status)}</span></td>
                   <td>

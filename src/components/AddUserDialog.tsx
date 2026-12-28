@@ -98,9 +98,9 @@ export function AddUserDialog({
                   <select className="input" id="user-mbpview" name="mbpView" defaultValue="">
                     <option value="">Permintaan barang (bawaan)</option>
                     <option value="penawaran">Hanya Nilai Penawaran (harga jual)</option>
-                    <option value="cost">Hanya Nilai MBP (harga asli)</option>
+                    <option value="cost">Admin MBP (kelola request dan MBP)</option>
                   </select>
-                  <p style={{ fontSize: 12, opacity: 0.6, margin: "var(--space-1) 0 0" }}>Untuk yang mengisi satu sisi angka saja. Rugi laba tidak terlihat oleh mereka.</p>
+                  <p style={{ fontSize: 12, opacity: 0.6, margin: "var(--space-1) 0 0" }}>Admin MBP bisa membuat dan mengubah MBP. Harga penawaran dan rugi laba tidak terlihat olehnya.</p>
                 </div>
               )}
 

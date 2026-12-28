@@ -1,5 +1,6 @@
 import type { Assignment, AttendanceRecord, Employee, OvertimeDay, PayrollEntry, PayrollRate, SalaryComponent, Site } from "@prisma/client";
 import { monthKey } from "@/lib/finance";
+import { ymdWib } from "@/lib/dates";
 
 export function formatRp(n: number) {
   const r = Math.round(n);
@@ -27,6 +28,19 @@ export function baseSalary(components: SalaryComponent[]): number {
 // A kasbon (salary advance) can be repaid over several months instead of
 // deducted in full at once — kasbonCicilan is how many months to spread it
 // across (1 = the whole balance comes out immediately, the old behavior).
+// How much of a payroll period (21st–20th) someone was actually employed:
+// from the later of the period start and their hire date, to the earlier of
+// the period end and their last day. 1 = the whole period.
+export function activeFraction(period: string, hireDate: Date, lastDay: Date | null): number {
+  const [y, m] = period.split("-").map(Number);
+  const day = (d: Date) => Date.UTC(...(ymdWib(d).split("-").map(Number) as [number, number, number]).map((v, i) => (i === 1 ? v - 1 : v)) as [number, number, number]) / 86400000;
+  const start = Date.UTC(y, m - 2, PAYROLL_CUTOFF_DAY) / 86400000;
+  const end = Date.UTC(y, m - 1, PAYROLL_CUTOFF_DAY - 1) / 86400000;
+  const from = Math.max(start, day(hireDate));
+  const to = Math.min(end, lastDay ? day(lastDay) : end);
+  return Math.min(1, Math.max(0, to - from + 1) / (end - start + 1));
+}
+
 export function kasbonPerBulan(kasbon: number, kasbonCicilan: number): number {
   return kasbonCicilan > 1 ? Math.ceil(kasbon / kasbonCicilan) : kasbon;
 }
@@ -112,8 +126,9 @@ const PAYROLL_CUTOFF_DAY = 21;
 // period "Y-09"), mirroring how the client already talks about "periode
 // September" for that same span.
 export function payrollPeriodKey(d: Date): string {
-  const shifted = new Date(d.getFullYear(), d.getMonth() + (d.getDate() >= PAYROLL_CUTOFF_DAY ? 1 : 0), 1);
-  return shifted.getFullYear() + "-" + String(shifted.getMonth() + 1).padStart(2, "0");
+  const [y, m, day] = ymdWib(d).split("-").map(Number); // Indonesian date, on any server
+  const shifted = new Date(Date.UTC(y, m - 1 + (day >= PAYROLL_CUTOFF_DAY ? 1 : 0), 1));
+  return shifted.getUTCFullYear() + "-" + String(shifted.getUTCMonth() + 1).padStart(2, "0");
 }
 
 // Inverse of payrollPeriodKey: the actual [start, end] calendar dates a
@@ -228,7 +243,7 @@ export function resolveLatenessAmount(
 // proportional-to-salary math — matching how the client's real payroll
 // spreadsheet works. Without a configured rate, behavior is unchanged.
 function computeMonthlyPayrollLive(
-  emp: Pick<Employee, "id" | "positionId" | "siteId" | "overtimeHours" | "kasbon" | "kasbonCicilan" | "bpjsKesehatanOverride" | "bpjsKetenagakerjaanOverride">,
+  emp: Pick<Employee, "id" | "positionId" | "siteId" | "hireDate" | "resignDate" | "overtimeHours" | "kasbon" | "kasbonCicilan" | "bpjsKesehatanOverride" | "bpjsKetenagakerjaanOverride">,
   components: SalaryComponent[],
   records: Pick<AttendanceRecord, "date" | "status" | "lateMin">[],
   period: string,
@@ -280,7 +295,10 @@ function computeMonthlyPayrollLive(
   // doesn't retroactively change potongan absensi), keeping each override
   // a simple, predictable substitution.
   const gajiPokok = entry?.gajiPokokOverride ?? base.gajiPokok;
-  const kasbonBulanIni = entry?.kasbonOverride ?? base.kasbonBulanIni;
+  // never more than what is still owed
+  const kasbonBulanIni = Math.min(entry?.kasbonOverride ?? base.kasbonBulanIni, emp.kasbon);
+  // joined or left in the middle of the period: only the days employed are paid
+  const potonganMasaKerja = Math.round(gajiPokok * (1 - activeFraction(period, emp.hireDate, emp.resignDate)));
 
   // Counted from the specific dates HR recorded (via "tanggal lembur"), not
   // a manually typed total — the dates are the source of truth either way,
@@ -309,7 +327,7 @@ function computeMonthlyPayrollLive(
     const potonganIzin = entry?.potonganIzinOverride ?? 0;
     const potonganAlpha = entry?.potonganAlphaOverride ?? 0;
     const potonganTerlambat = entry?.potonganTerlambatOverride ?? 0;
-    const potongan = potonganAbsensi + potonganIzin + potonganAlpha + potonganTerlambat + base.bpjs + kasbonBulanIni;
+    const potongan = potonganAbsensi + potonganIzin + potonganAlpha + potonganTerlambat + base.bpjs + kasbonBulanIni + potonganMasaKerja;
     // Bonus (PayrollEntry.allowance) folds into the monthly total the same
     // way here as in the flat-rate branch below — previously hardcoded to
     // 0, so a bonus entered for an employee/period without a configured
@@ -318,7 +336,7 @@ function computeMonthlyPayrollLive(
     const total = gajiPokok - potongan + lembur + allowance + penugasanTambahan;
     return {
       ...base,
-      gajiPokok, potonganAbsensi, kasbonBulanIni, potongan,
+      gajiPokok, potonganAbsensi, kasbonBulanIni, potongan, potonganMasaKerja,
       lembur, allowance, total,
       potonganIzin, potonganAlpha, potonganTerlambat,
       lemburReguler: 0, lemburMerah: 0, penugasanTambahan,
@@ -351,7 +369,7 @@ function computeMonthlyPayrollLive(
   // Rates genuinely differ per person in practice — a manual override (Rp)
   // replaces the reguler+merah×rate figure entirely when HR sets one.
   const lembur = entry?.lemburOverride ?? (lemburReguler + lemburMerah);
-  const potongan = potonganIzin + potonganAlpha + potonganTerlambat + base.bpjs + kasbonBulanIni;
+  const potongan = potonganIzin + potonganAlpha + potonganTerlambat + base.bpjs + kasbonBulanIni + potonganMasaKerja;
   const total = gajiPokok - potongan + lembur + allowance + penugasanTambahan;
 
   return {
@@ -361,7 +379,7 @@ function computeMonthlyPayrollLive(
     bpjs: base.bpjs,
     bpjsKesehatan: base.bpjsKesehatan,
     bpjsKetenagakerjaan: base.bpjsKetenagakerjaan,
-    kasbonBulanIni,
+    kasbonBulanIni, potonganMasaKerja,
     lembur, lemburReguler, lemburMerah, allowance, penugasanTambahan,
     potongan, total,
     usesFlatRate: true as const,
@@ -408,7 +426,7 @@ export function resolveAssignments<T extends Pick<Assignment, "cost" | "status" 
 // whole balance) instead of just this month's installment, since there's
 // no future paycheck left to keep collecting it from.
 export function computeFinalSettlement(
-  emp: Pick<Employee, "overtimeHours" | "kasbon" | "kasbonCicilan" | "bpjsKesehatanOverride" | "bpjsKetenagakerjaanOverride">,
+  emp: Pick<Employee, "hireDate" | "overtimeHours" | "kasbon" | "kasbonCicilan" | "bpjsKesehatanOverride" | "bpjsKetenagakerjaanOverride">,
   components: SalaryComponent[],
   records: Pick<AttendanceRecord, "date" | "status" | "lateMin">[],
   resignDate: Date,
@@ -427,7 +445,9 @@ export function computeFinalSettlement(
     },
     components,
   );
-  return { ...result, period };
+  // only the days up to the last day are paid
+  const potonganMasaKerja = Math.round(result.gajiPokok * (1 - activeFraction(period, emp.hireDate, resignDate)));
+  return { ...result, potonganMasaKerja, potongan: result.potongan + potonganMasaKerja, total: result.total - potonganMasaKerja, period };
 }
 
 // Employees whose PKWT contract ends within `days` days from now (or has
@@ -452,7 +472,10 @@ export function expiringContracts(
 }
 
 export function tenureMonths(hireDate: Date, ref: Date = new Date()): number {
-  return Math.max(0, (ref.getFullYear() - hireDate.getFullYear()) * 12 + (ref.getMonth() - hireDate.getMonth()));
+  const [hy, hm, hd] = ymdWib(hireDate).split("-").map(Number);
+  const [ry, rm, rd] = ymdWib(ref).split("-").map(Number);
+  // a month counts once the day of the month has come round again
+  return Math.max(0, (ry - hy) * 12 + (rm - hm) - (rd < hd ? 1 : 0));
 }
 
 export function computeThr(

@@ -1,11 +1,18 @@
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { plainCopy, rupiahAsNumber } from "@/lib/rupiah";
+
+// Types only: the client as the app sees it, with the rupiah columns as plain
+// numbers (the query extension in createClient does that at runtime).
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- used by `typeof` below
+const typedClient = () => new PrismaClient({ adapter: undefined as never }).$extends({ result: rupiahAsNumber });
+type Db = ReturnType<typeof typedClient>;
 
 // Prisma 7 dropped the bundled Rust query engine — every provider needs an
 // explicit driver adapter. This is the Postgres (Neon) adapter; the earlier
 // SQLite dev setup used @prisma/adapter-better-sqlite3 here instead.
 
-const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
+const globalForPrisma = globalThis as unknown as { prisma?: Db };
 
 function createClient() {
   // node-postgres defaults to closing idle pool connections after just
@@ -24,7 +31,7 @@ function createClient() {
     idleTimeoutMillis: 4 * 60 * 1000,
     keepAlive: true,
   });
-  return new PrismaClient({ adapter });
+  return (new PrismaClient({ adapter }).$extends({ query: { $allModels: { $allOperations: async ({ args, query }) => plainCopy(await query(args)) } } })) as unknown as Db;
 }
 
 export const db = globalForPrisma.prisma ?? createClient();

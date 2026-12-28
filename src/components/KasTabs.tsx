@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import type { Account, CashAccount, Payable, Transaction } from "@prisma/client";
+import type { Account, CashAccount, Payable, Transaction } from "@/lib/rupiah";
 import { formatRp } from "@/lib/payroll";
 import { laporanLabaRugi, TRANSACTION_SOURCE_LABEL, monthKey, monthKeyOptions, saldoKasSampai, saldoKasSebelum, AGING_BUCKET_ORDER, type AgingRow } from "@/lib/finance";
 import { accountTypeLabel, accountTypeTagClass } from "@/lib/coa";

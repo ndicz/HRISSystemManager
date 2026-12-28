@@ -50,6 +50,8 @@ const PRINT_SOURCES: { prefix: string; pages: string[]; denyRoles?: Role[] }[] =
   { prefix: "/print/final-settlement/", pages: ["/penggajian", "/karyawan"] },
   { prefix: "/print/invoice-outsourcing/", pages: ["/klien"] },
   { prefix: "/print/invoice-bj/", pages: ["/klien"] },
+  // Marketing prints the invoice of its own penawaran from the MBP page
+  { prefix: "/print/invoice-bj/", pages: ["/mbp"], denyRoles: ["EMPLOYEE", "FINANCE", "HR", "SUPERVISOR"] },
   // EMPLOYEE gets /mbp only for their own permintaan barang, never the
   // MBP/penawaran documents themselves.
   // The penawaran carries the selling price — Marketing's side only.
@@ -76,6 +78,12 @@ export function mbpSideOf(role: string): MbpSide {
   if (role === "MARKETING") return "penawaran";
   return "mbp";
 }
+// Whose job someone does on /mbp. An EMPLOYEE login set to "Admin MBP" on the
+// Pengguna page (mbpView "cost") does the full MBP side there, exactly what
+// FINANCE does; everywhere else it stays an EMPLOYEE.
+export function mbpRoleOf(role: string, mbpView?: string | null): string {
+  return role === "EMPLOYEE" && mbpView === "cost" ? "FINANCE" : role;
+}
 // Actions of one side: denied to EMPLOYEE and to the other side.
 export const MBP_SIDE_DENY: Role[] = ["EMPLOYEE", "MARKETING"];
 export const PENAWARAN_SIDE_DENY: Role[] = ["EMPLOYEE", "FINANCE", "HR", "SUPERVISOR"];
@@ -88,16 +96,15 @@ function dashboardAllowed(role: string): boolean {
   return role !== "EMPLOYEE" && role !== "MARKETING";
 }
 
-export function canAccess(role: string, pathname: string, pageAccess?: string[]): boolean {
+export function canAccess(role: string, pathname: string, pageAccess?: string[], mbpView?: string | null): boolean {
   if (role === "ADMIN") return true;
   // User management is sensitive enough to stay admin-only regardless of
   // any per-user override.
   if (pathname.startsWith("/pengguna")) return false;
   if (OPEN_AUTHENTICATED_PREFIXES.some((p) => pathname.startsWith(p))) return true;
   if (pathname.startsWith("/print/")) {
-    const rule = PRINT_SOURCES.find((r) => pathname.startsWith(r.prefix));
-    if (!rule || rule.denyRoles?.includes(role as Role)) return false;
-    return rule.pages.some((page) => canAccess(role, page, pageAccess));
+    const mbpRole = mbpRoleOf(role, mbpView) as Role;
+    return PRINT_SOURCES.some((r) => pathname.startsWith(r.prefix) && !r.denyRoles?.includes(mbpRole) && r.pages.some((page) => canAccess(role, page, pageAccess)));
   }
   if (pathname === "/") return dashboardAllowed(role);
 

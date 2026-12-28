@@ -1,0 +1,1 @@
+ALTER TABLE "Mbp" ADD COLUMN "priceOpenAt" TIMESTAMP(3), ADD COLUMN "priceOpenById" TEXT;

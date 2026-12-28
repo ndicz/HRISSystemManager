@@ -3,7 +3,8 @@
 import { useState, useRef, useMemo } from "react";
 import { requestItem } from "@/app/(app)/gudang/actions";
 import { formatRp } from "@/lib/payroll";
-import { EmployeeCombobox, type EmployeeOption } from "@/components/EmployeeCombobox";
+import type { EmployeeOption } from "@/components/EmployeeCombobox";
+import { NameCombobox } from "@/components/NameCombobox";
 import { formatActionError } from "@/lib/errors";
 import { submitForm } from "@/lib/submitForm";
 import { DateInput } from "@/components/DateInput";
@@ -19,26 +20,18 @@ export function RequestItemDialog({ items, employees, siteNames }: { items: Item
   const [formKey, setFormKey] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
 
-  // Peminta: pilih dari daftar karyawan (nama diambil dari data), atau
-  // ketik manual untuk pemohon yang bukan karyawan tercatat di sistem.
-  const [requesterMode, setRequesterMode] = useState<"pilih" | "manual">(employees.length > 0 ? "pilih" : "manual");
-  const [requesterEmployeeId, setRequesterEmployeeId] = useState("");
-  const [requesterManualName, setRequesterManualName] = useState("");
-  const requesterName = requesterMode === "pilih" ? (employees.find((e) => e.id === requesterEmployeeId)?.name ?? "") : requesterManualName;
-
-  const [departmentMode, setDepartmentMode] = useState<"pilih" | "manual">(siteNames.length > 0 ? "pilih" : "manual");
-  const [departmentPicked, setDepartmentPicked] = useState("");
-  const [departmentManual, setDepartmentManual] = useState("");
-  const department = departmentMode === "pilih" ? departmentPicked : departmentManual;
+  // Peminta and tempat kerja: one box each. Type any name, or pick from the
+  // list of employees / work sites that shows while typing.
+  const [requesterText, setRequesterText] = useState("");
+  const requesterName = requesterText.trim();
+  const [department, setDepartment] = useState("");
 
   const selected = useMemo(() => items.find((i) => i.id === itemId) ?? null, [items, itemId]);
   const total = selected ? selected.price * qty : 0;
 
   function resetRequesterFields() {
-    setRequesterEmployeeId("");
-    setRequesterManualName("");
-    setDepartmentPicked("");
-    setDepartmentManual("");
+    setRequesterText("");
+    setDepartment("");
   }
 
   async function handleSubmit(formData: FormData) {
@@ -112,42 +105,16 @@ export function RequestItemDialog({ items, employees, siteNames }: { items: Item
               </div>
 
               <div className="field" style={{ marginBottom: 0 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                  <label htmlFor="req-requesterName" style={{ marginBottom: 0 }}>Nama peminta</label>
-                  {employees.length > 0 && (
-                    <div className="seg" role="radiogroup">
-                      <label className="seg-opt"><input type="radio" checked={requesterMode === "pilih"} onChange={() => setRequesterMode("pilih")} /> Pilih karyawan</label>
-                      <label className="seg-opt"><input type="radio" checked={requesterMode === "manual"} onChange={() => setRequesterMode("manual")} /> Isi manual</label>
-                    </div>
-                  )}
-                </div>
-                {requesterMode === "pilih" ? (
-                  <EmployeeCombobox employees={employees} name="_requesterEmployee" id="req-requesterName" value={requesterEmployeeId} onChange={setRequesterEmployeeId} />
-                ) : (
-                  <input className="input" id="req-requesterName" value={requesterManualName} onChange={(e) => setRequesterManualName(e.target.value)} placeholder="Nama pemohon" />
-                )}
+                <label htmlFor="req-requesterName">Nama peminta</label>
+                <NameCombobox employees={employees} id="req-requesterName" value={requesterText} onChange={setRequesterText} />
                 <input type="hidden" name="requesterName" value={requesterName} />
               </div>
 
               <div className="field" style={{ marginBottom: 0 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                  <label htmlFor="req-department" style={{ marginBottom: 0 }}>Tempat kerja/departemen (opsional)</label>
-                  {siteNames.length > 0 && (
-                    <div className="seg" role="radiogroup">
-                      <label className="seg-opt"><input type="radio" checked={departmentMode === "pilih"} onChange={() => setDepartmentMode("pilih")} /> Pilih</label>
-                      <label className="seg-opt"><input type="radio" checked={departmentMode === "manual"} onChange={() => setDepartmentMode("manual")} /> Isi manual</label>
-                    </div>
-                  )}
-                </div>
-                {departmentMode === "pilih" ? (
-                  <select className="input" id="req-department" value={departmentPicked} onChange={(e) => setDepartmentPicked(e.target.value)}>
-                    <option value="">Tidak ada</option>
-                    {siteNames.map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                ) : (
-                  <input className="input" id="req-department" value={departmentManual} onChange={(e) => setDepartmentManual(e.target.value)} placeholder="mis. RS Borromeus" />
-                )}
-                <input type="hidden" name="department" value={department} />
+                <label htmlFor="req-department">Tempat kerja/departemen (opsional)</label>
+                <input className="input" id="req-department" list="req-department-list" autoComplete="off" value={department} onChange={(e) => setDepartment(e.target.value)} placeholder="Ketik atau pilih tempat kerja" />
+                <datalist id="req-department-list">{siteNames.map((s) => <option key={s} value={s} />)}</datalist>
+                <input type="hidden" name="department" value={department.trim()} />
               </div>
 
               <div className="field">

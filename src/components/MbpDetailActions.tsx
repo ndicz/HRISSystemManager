@@ -2,20 +2,22 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { markMbpWon, rejectMbpByClient, convertMbpToInvoice, deleteMbpDraft } from "@/app/(app)/mbp/actions";
-import { CreateMbpDialog } from "@/components/CreateMbpDialog";
-import type { ClientOption } from "@/components/ClientCombobox";
+import { markMbpWon, rejectMbpByClient, convertMbpToInvoice, deleteMbpDraft, setMissingMbpSigner } from "@/app/(app)/mbp/actions";
+import { advanceInvoiceBjStatus } from "@/app/(app)/klien/actions";
+import { formatRp } from "@/lib/payroll";
 import { BASE_PATH } from "@/lib/basePath";
+import { SignerInput } from "@/components/SignerInput";
 import { MbpPriceDialog } from "@/components/MbpPriceDialog";
 import { formatActionError } from "@/lib/errors";
+import type { SignerOption } from "@/lib/signers";
 import type { MbpRow } from "@/components/MbpTable";
 import type { MbpSide } from "@/lib/rbac";
 import Link from "next/link";
 
 // All changes to a created MBP / penawaran live on its detail page. They are
-// split in two groups: the tools in the header (cek & ACC / ubah harga,
+// split in two groups: the tools in the header (cek & ACC harga,
 // cetak) and the client's outcome in the decision banner (berhasil / gagal,
-// then jadikan invoice).
+// then jadikan invoice, then invoice sudah dibayar).
 
 function PrintIcon() {
   return (
@@ -25,39 +27,68 @@ function PrintIcon() {
   );
 }
 
-// Admin MBP (side "mbp") only prints the MBP; the penawaran tools are
-// Marketing's (the server actions enforce the same split).
-export function MbpToolActions({ mbp, side }: { mbp: MbpRow; side: MbpSide }) {
-  const acc = !!mbp.priceAccAt;
-  // Matches updateMbp's own guard server-side — once cancelled or already
-  // converted to an invoice, the figures are locked.
-  const canEdit = mbp.status !== "dibatalkan" && !mbp.invoiceBjId;
+// One print button that follows the document's stage: the MBP until the price
+// is ACC'd, then the penawaran, then the invoice once there is one. Admin MBP
+// (side "mbp") always prints the MBP — the selling price is Marketing's — and
+// someone without access to invoices stays on the penawaran.
+export function MbpToolActions({ mbp, side, signers, canPrintInvoice }: { mbp: MbpRow; signers: SignerOption[]; side: MbpSide; canPrintInvoice: boolean }) {
+  const print = side === "mbp" || !mbp.priceAccAt
+    ? { label: "Cetak MBP", path: `mbp-budget/${mbp.id}` }
+    : mbp.invoiceBjId && canPrintInvoice
+      ? { label: "Cetak invoice", path: `invoice-bj/${mbp.invoiceBjId}` }
+      : { label: "Cetak penawaran", path: `mbp/${mbp.id}` };
+  // Same rule as accMbpPrices: the penawaran can be changed (and ACC'd
+  // again) until the client said no or it was made an invoice.
+  const canEdit = ["draft", "terkirim", "disetujui_klien"].includes(mbp.status) && !mbp.invoiceBjId;
   return (
     <>
-      <a className="btn btn-secondary" href={`${BASE_PATH}/print/mbp-budget/${mbp.id}`} target="_blank" rel="noopener noreferrer"><PrintIcon />Cetak MBP</a>
-      {side === "mbp" ? null : acc ? (
-        <a className="btn btn-secondary" href={`${BASE_PATH}/print/mbp/${mbp.id}`} target="_blank" rel="noopener noreferrer"><PrintIcon />Cetak penawaran</a>
-      ) : (
-        <button type="button" className="btn btn-secondary" disabled title="Harga belum di-ACC — klik &quot;Cek & ACC harga&quot; dulu."><PrintIcon />Cetak penawaran</button>
-      )}
+      <a className="btn btn-secondary" href={`${BASE_PATH}/print/${print.path}`} target="_blank" rel="noopener noreferrer"><PrintIcon />{print.label}</a>
       {/* no separate Edit — "Cek & ACC harga" is where a created MBP is changed */}
-      {canEdit && side !== "mbp" && <MbpPriceDialog mbp={mbp} />}
+      {canEdit && side !== "mbp" && <MbpPriceDialog mbp={mbp} signers={signers} />}
     </>
+  );
+}
+
+// For a penawaran ACC'd before the signer was required.
+export function MissingSignerForm({ mbpId, signers }: { mbpId: string; signers: SignerOption[] }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState("");
+  return (
+    <form
+      style={{ display: "grid", gap: 8 }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        setError("");
+        start(async () => {
+          try { await setMissingMbpSigner(mbpId, fd); router.refresh(); } catch (err) { setError(formatActionError(err)); }
+        });
+      }}
+    >
+      <SignerInput id="missing-signer" options={signers} required />
+      <button type="submit" className="btn btn-secondary" disabled={pending}>{pending ? "Menyimpan…" : "Simpan penanda tangan"}</button>
+      {error && <span role="alert" style={{ fontSize: 13, color: "var(--color-danger-800)" }}>{error}</span>}
+    </form>
   );
 }
 
 type Banner = { tone?: "success" | "danger" | "neutral"; title: string; body: string };
 
-export function MbpDecisionBanner({ mbp, invoice, invoiceHref }: { mbp: MbpRow; invoice: { invoiceNo: string; status: string } | null; invoiceHref?: string }) {
+export function MbpDecisionBanner({ mbp, invoice, invoiceHref, canPay: mayPay }: { mbp: MbpRow; invoice: { id: string; invoiceNo: string; status: string; total: number } | null; invoiceHref?: string; canPay?: boolean }) {
   const router = useRouter();
   const [wonPending, startWon] = useTransition();
   const [rejPending, startRej] = useTransition();
   const [convPending, startConv] = useTransition();
+  const [paidPending, startPaid] = useTransition();
   const [error, setError] = useState("");
 
   const open = mbp.status === "draft" || mbp.status === "terkirim";
   // a penawaran is only marked berhasil once Marketing ACC'd the prices
   const acc = !!mbp.priceAccAt;
+  // invoiceHref is only given to people with access to Klien & Tagihan, who
+  // are the ones allowed to confirm a payment (the server action checks too)
+  const canPay = !!mayPay && (invoice?.status === "draft" || invoice?.status === "terkirim");
   const canConvert = mbp.status === "disetujui_klien" && !mbp.invoiceBjId;
 
   function run(action: () => Promise<void>, start: typeof startWon, confirmMsg: string) {
@@ -73,14 +104,46 @@ export function MbpDecisionBanner({ mbp, invoice, invoiceHref }: { mbp: MbpRow; 
     });
   }
 
+  // Jadikan invoice, then open the invoice to print right away (it is what
+  // the client pays against). The tab is opened first, inside the click, so
+  // the browser does not block it.
+  function convert() {
+    if (!window.confirm("Jadikan invoice? Invoicenya langsung terbuka untuk dicetak.")) return;
+    setError("");
+    const tab = window.open("", "_blank");
+    startConv(async () => {
+      try {
+        const id = await convertMbpToInvoice(mbp.id);
+        if (tab) tab.location.href = `${BASE_PATH}/print/invoice-bj/${id}`;
+        router.refresh();
+      } catch (err) {
+        tab?.close();
+        setError(formatActionError(err));
+      }
+    });
+  }
+
+  // Same steps as in Klien & Tagihan, in one click: an invoice not marked as
+  // sent yet is marked sent first. Being paid is what posts it to Kas.
+  async function markPaid(inv: { id: string; status: string }) {
+    try {
+      if (inv.status === "draft") await advanceInvoiceBjStatus(inv.id, "draft");
+      await advanceInvoiceBjStatus(inv.id, "terkirim");
+    } catch (err) {
+      router.refresh(); // the first step may have gone through
+      throw err;
+    }
+  }
+
   let banner: Banner;
   if (mbp.invoiceBjId && invoice?.status === "lunas") banner = { tone: "success", title: "Selesai, invoice lunas", body: `Pembayaran invoice ${invoice.invoiceNo} sudah dikonfirmasi.` };
-  else if (mbp.invoiceBjId) banner = { title: "Invoice dikirim, belum dibayar", body: `Invoice ${invoice?.invoiceNo ?? ""} menunggu pembayaran klien. Konfirmasi lunas dilakukan di Klien & Tagihan.` };
+  else if (invoice?.status === "dibatalkan") banner = { tone: "neutral", title: "Invoice dibatalkan", body: `Invoice ${invoice.invoiceNo} sudah dibatalkan.` };
+  else if (mbp.invoiceBjId) banner = { title: "Invoice dikirim, belum dibayar", body: `Invoice ${invoice?.invoiceNo ?? ""} menunggu pembayaran klien.${canPay ? " Kalau uangnya sudah masuk, konfirmasi di sini." : " Konfirmasi lunas dilakukan oleh Finance."}` };
   else if (canConvert) banner = { tone: "success", title: "Penawaran berhasil", body: "Klien menyetujui penawaran ini. Lanjutkan dengan menjadikannya invoice." };
   else if (mbp.status === "ditolak_klien") banner = { tone: "danger", title: "Penawaran gagal", body: "Klien menolak penawaran ini. Request-nya sudah kembali ke daftar MBP." };
   else if (mbp.status === "dibatalkan") banner = { tone: "neutral", title: "Penawaran dibatalkan", body: "Penawaran ini dibatalkan dan tidak bisa diubah lagi." };
   else if (open && !acc) banner = { title: "Harga belum di-ACC", body: "Cek & ACC harga dulu sebelum penawaran dicetak atau ditandai berhasil." };
-  else banner = { title: "Sudah ada jawaban dari klien?", body: "Tandai hasilnya. Penawaran yang berhasil bisa langsung dijadikan invoice." };
+  else banner = { title: "Sudah ada jawaban dari klien?", body: "Tandai hasilnya. Klien minta harga lain? Pakai tombol Ubah penawaran di atas. Penawaran yang berhasil bisa langsung dijadikan invoice." };
 
   return (
     <section className="mbpd-banner" data-tone={banner.tone} aria-label="Hasil dari klien">
@@ -103,8 +166,13 @@ export function MbpDecisionBanner({ mbp, invoice, invoiceHref }: { mbp: MbpRow; 
         {mbp.invoiceBjId && invoiceHref && (
           <Link className="btn btn-secondary" href={invoiceHref}>Buka Klien &amp; Tagihan</Link>
         )}
+        {canPay && invoice && (
+          <button type="button" className="btn btn-primary" disabled={paidPending} onClick={() => run(() => markPaid(invoice), startPaid, `Invoice ${invoice.invoiceNo} sebesar ${formatRp(invoice.total)} sudah dibayar klien? Pembayarannya langsung dicatat di Kas.`)}>
+            {paidPending ? "Memproses…" : "Invoice sudah dibayar"}
+          </button>
+        )}
         {canConvert && (
-          <button type="button" className="btn btn-primary" disabled={convPending} onClick={() => run(() => convertMbpToInvoice(mbp.id), startConv, "Jadikan invoice?")}>
+          <button type="button" className="btn btn-primary" disabled={convPending} onClick={() => convert()}>
             {convPending ? "Memproses…" : "Jadikan invoice"}
           </button>
         )}
@@ -113,13 +181,12 @@ export function MbpDecisionBanner({ mbp, invoice, invoiceHref }: { mbp: MbpRow; 
   );
 }
 
-// A draft MBP (not numbered yet): continue it, or throw it away (its
-// requests go back to the list).
-export function MbpDraftActions({ mbp, clients, siteNames }: { mbp: MbpRow; clients: ClientOption[]; siteNames: string[] }) {
+// A draft MBP (not numbered yet) is filled in on the page itself (MbpForm);
+// here it can be thrown away (its requests go back to the list).
+export function MbpDraftActions({ mbp }: { mbp: MbpRow }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   return (
-    <>
       <button
         type="button"
         className="btn btn-danger-outline"
@@ -134,7 +201,5 @@ export function MbpDraftActions({ mbp, clients, siteNames }: { mbp: MbpRow; clie
       >
         Hapus draft
       </button>
-      <CreateMbpDialog clients={clients} siteNames={siteNames} pendingRequests={[]} draft={mbp} triggerLabel="Lanjutkan draft" />
-    </>
   );
 }

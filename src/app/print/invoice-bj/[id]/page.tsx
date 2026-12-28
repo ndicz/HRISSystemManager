@@ -1,3 +1,5 @@
+import { dateWib } from "@/lib/dates";
+import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requirePageAccess } from "@/lib/authz";
@@ -16,6 +18,17 @@ export default async function InvoiceBjPrintPage({ params }: { params: Promise<{
   const afterDiscount = subtotal - discountValue;
   const ppn = inv.withPpn ? Math.round(afterDiscount * (inv.ppnPercent / 100)) : 0;
   const total = afterDiscount + ppn;
+  // Like the penawaran: the goods as rows, then diskon and nego (the negative
+  // lines) as summary rows, each followed by the price after it.
+  const goods = inv.items.filter((it) => it.price >= 0);
+  const cuts = inv.items.filter((it) => it.price < 0);
+  const goodsTotal = invoiceBjSubtotal(goods);
+  let running = goodsTotal;
+  const steps = cuts.map((it) => {
+    running += it.qty * it.price;
+    return { id: it.id, label: it.desc, amount: it.qty * it.price, after: running, afterLabel: /nego/i.test(it.desc) ? "Harga setelah nego" : "Harga setelah diskon" };
+  });
+  const right = { textAlign: "right" as const, fontFamily: "system-ui, sans-serif", borderBottom: "none" };
 
   return (
     <PrintDocument
@@ -25,12 +38,12 @@ export default async function InvoiceBjPrintPage({ params }: { params: Promise<{
         <>
           Ditagihkan kepada: <strong>{inv.client.name}</strong>
           <br />
-          {inv.client.address || "-"}
-          <br />
+          {inv.client.address && <>{inv.client.address}<br /></>}
           No. Invoice: <strong>{inv.invoiceNo}</strong>
+          {inv.trxNo && <><br />Transaction Number: {inv.trxNo}</>}
           {inv.jobTitle && <><br />Nama Pekerjaan: <strong>{inv.jobTitle}</strong></>}
           <br />
-          Tanggal: {inv.date.toLocaleDateString("id-ID")} &middot; Jatuh tempo: {inv.dueDate.toLocaleDateString("id-ID")}
+          Tanggal: {dateWib(inv.date)} &middot; Jatuh tempo: {dateWib(inv.dueDate)}
         </>
       }
       signLeftLabel="Diterima oleh"
@@ -47,7 +60,7 @@ export default async function InvoiceBjPrintPage({ params }: { params: Promise<{
           </tr>
         </thead>
         <tbody>
-          {inv.items.map((it) => (
+          {goods.map((it) => (
             <tr key={it.id}>
               <td>{it.desc}</td>
               <td>{it.qty}</td>
@@ -56,16 +69,34 @@ export default async function InvoiceBjPrintPage({ params }: { params: Promise<{
             </tr>
           ))}
           <tr>
-            <td colSpan={3} style={{ textAlign: "right", fontFamily: "system-ui, sans-serif", borderBottom: "none" }}>Subtotal</td>
-            <td>{formatRp(subtotal)}</td>
+            <td colSpan={3} style={right}>Subtotal</td>
+            <td>{formatRp(goodsTotal)}</td>
           </tr>
+          {steps.map((st) => (
+            <Fragment key={st.id}>
+              <tr>
+                <td colSpan={3} style={right}>{st.label}</td>
+                <td>-{formatRp(-st.amount)}</td>
+              </tr>
+              <tr>
+                <td colSpan={3} style={{ ...right, fontWeight: 600 }}>{st.afterLabel}</td>
+                <td style={{ fontWeight: 600 }}>{formatRp(st.after)}</td>
+              </tr>
+            </Fragment>
+          ))}
           {inv.discountPercent > 0 && (
-            <tr>
-              <td colSpan={3} style={{ textAlign: "right", fontFamily: "system-ui, sans-serif", borderBottom: "none" }}>
-                Diskon {inv.discountPercent}%{inv.discountDesc ? ` (${inv.discountDesc})` : ""}
-              </td>
-              <td>-{formatRp(discountValue)}</td>
-            </tr>
+            <>
+              <tr>
+                <td colSpan={3} style={right}>
+                  Diskon {inv.discountPercent}%{inv.discountDesc ? ` (${inv.discountDesc})` : ""}
+                </td>
+                <td>-{formatRp(discountValue)}</td>
+              </tr>
+              <tr>
+                <td colSpan={3} style={{ ...right, fontWeight: 600 }}>Harga setelah diskon</td>
+                <td style={{ fontWeight: 600 }}>{formatRp(afterDiscount)}</td>
+              </tr>
+            </>
           )}
           {inv.withPpn && (
             <tr>

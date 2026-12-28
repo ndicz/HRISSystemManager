@@ -1,5 +1,6 @@
+import { ymdWib } from "@/lib/dates";
 import { db } from "@/lib/db";
-import { requireAccess } from "@/lib/authz";
+import { requireMbpAccess } from "@/lib/authz";
 import { MBP_OFFICE_DENY, mbpSideOf } from "@/lib/rbac";
 import { mbpBudgetOf, penawaranBudgetOf } from "@/lib/mbpValue";
 
@@ -16,7 +17,7 @@ function cell(v: unknown): string {
   const s = v == null ? "" : String(v);
   return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
-const ymd = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : "");
+const ymd = (d: Date | null | undefined) => (d ? ymdWib(d) : "");
 
 function parseDay(s: string | null, endOfDay: boolean): Date | undefined {
   if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return undefined;
@@ -29,7 +30,7 @@ function parseDay(s: string | null, endOfDay: boolean): Date | undefined {
 export async function GET(request: Request) {
   let role: string;
   try {
-    role = (await requireAccess("/mbp", { denyRoles: MBP_OFFICE_DENY })).user.role;
+    role = (await requireMbpAccess({ denyRoles: MBP_OFFICE_DENY })).user.role;
   } catch {
     return new Response("Akun Anda tidak punya akses.", { status: 403 });
   }
@@ -53,9 +54,9 @@ export async function GET(request: Request) {
       orderBy: { createdAt: "asc" },
     });
     rows = [
-      ["Tanggal", "No. Request", "Project", "Site", "Divisi", "Gedung", "Peminta", "Barang", "Satuan", "Qty", "Stok", "Harga", "Jumlah", "Status", "No. Penawaran", "Catatan"],
+      ["Tanggal", "Transaction Number", "No. Request", "Klien", "Project", "Site", "Divisi", "Gedung", "Peminta", "Barang", "Satuan", "Qty", "Stok", "Harga", "Jumlah", "Status", "No. Penawaran", "Catatan"],
       ...reqs.map((r) => [
-        ymd(r.createdAt), r.reqNo ?? "", r.projectTitle ?? "", r.siteName ?? "", r.division ?? "", r.buildingName ?? "",
+        ymd(r.createdAt), r.trxNo ?? "", r.reqNo ?? "", r.clientName ?? "", r.projectTitle ?? "", r.siteName ?? "", r.division ?? "", r.buildingName ?? "",
         r.requesterName, r.itemName, r.unit, r.qty, r.stockQty, r.cost, r.cost * r.qty, r.status,
         r.mbp && !r.mbp.isDraft ? r.mbp.mbpNo : "", r.note ?? "",
       ]),
@@ -63,20 +64,20 @@ export async function GET(request: Request) {
   } else {
     const mbps = await db.mbp.findMany({
       where: { isDraft: false, ...(range ? { date: range } : {}) },
-      include: { items: true, client: { select: { name: true } } },
+      include: { items: true, client: { select: { name: true } }, invoiceBj: { select: { status: true } } },
       orderBy: { date: "asc" },
     });
     rows = [
-      ["Tanggal", "No. Penawaran", "Klien", "Pekerjaan", "Perusahaan", "Status", "ACC harga", "Nilai MBP", "Harga sebelum diskon", "Diskon", "Harga setelah diskon", "PPN", "Total penawaran", "Rugi/Laba"],
+      ["Tanggal", "Transaction Number", "No. Penawaran", "Klien", "Pekerjaan", "Perusahaan", "Status", "ACC harga", "Nilai MBP", "Harga sebelum diskon", "Diskon & nego", "Harga setelah diskon", "PPN", "Total penawaran", "Rugi/Laba"],
       ...mbps.map((m) => {
         const cost = mbpBudgetOf(m);
         const pen = penawaranBudgetOf(m);
         const acc = !!m.priceAccAt;
         return [
-          ymd(m.date), m.mbpNo, m.client?.name ?? m.clientNameManual ?? "", m.jobTitle ?? "",
-          m.companyKey ? companyOf(m.companyKey).name : "", STATUS_LABEL[m.status] ?? m.status, acc ? ymd(m.priceAccAt) : "belum",
+          ymd(m.date), m.trxNo ?? "", m.mbpNo, m.client?.name ?? m.clientNameManual ?? "", m.jobTitle ?? "",
+          m.companyKey ? companyOf(m.companyKey).name : "", m.invoiceBj?.status === "dibatalkan" ? "Invoice dibatalkan" : STATUS_LABEL[m.status] ?? m.status, acc ? ymd(m.priceAccAt) : "belum",
           Math.round(cost.grand),
-          acc ? Math.round(pen.beforeDiscount) : "", acc ? Math.round(pen.discount) : "", acc ? Math.round(pen.afterDiscount) : "",
+          acc ? Math.round(pen.beforeDiscount) : "", acc ? Math.round(pen.discount + pen.nego) : "", acc ? Math.round(pen.afterDiscount) : "",
           acc ? Math.round(pen.tax) : "", acc ? Math.round(pen.grand) : "", acc ? Math.round(pen.afterDiscount - cost.grand) : "",
         ];
       }),

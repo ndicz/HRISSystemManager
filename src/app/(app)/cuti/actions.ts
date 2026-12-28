@@ -4,8 +4,18 @@ import { UserError } from "@/lib/userError";
 import { db } from "@/lib/db";
 import { requireAccess } from "@/lib/authz";
 import { revalidatePath } from "next/cache";
+import { ymdWib } from "@/lib/dates";
+import { cutiTerpakai } from "@/lib/leave";
 import { syncLeaveAttendance } from "@/lib/leaveAttendance";
 import type { Tx } from "@/lib/attendanceAggregate";
+
+// A person can't have two leave requests over the same days
+async function assertNoOverlap(employeeId: string, start: Date, end: Date, exceptId?: string) {
+  const clash = await db.leaveRequest.findFirst({
+    where: { employeeId, status: { not: "ditolak" }, startDate: { lte: end }, endDate: { gte: start }, ...(exceptId ? { id: { not: exceptId } } : {}) },
+  });
+  if (clash) throw new UserError("Tanggalnya bertumpuk dengan pengajuan cuti lain milik karyawan ini.");
+}
 
 function revalidateLeave() {
   revalidatePath("/cuti");
@@ -26,6 +36,7 @@ export async function addLeaveRequest(formData: FormData) {
   if (!employeeId || !startDate || !endDate) throw new UserError("Karyawan dan tanggal wajib diisi.");
   if (new Date(endDate) < new Date(startDate)) throw new UserError("Tanggal selesai tidak boleh sebelum tanggal mulai.");
 
+  await assertNoOverlap(employeeId, new Date(startDate), new Date(endDate));
   await db.leaveRequest.create({
     data: { employeeId, type, startDate: new Date(startDate), endDate: new Date(endDate), reason },
   });
@@ -36,6 +47,15 @@ export async function addLeaveRequest(formData: FormData) {
 export async function setLeaveStatus(id: string, status: "disetujui" | "ditolak") {
   const session = await requireAccess("/cuti");
 
+  // Annual leave can't be approved past the person's quota
+  if (status === "disetujui") {
+    const current = await db.leaveRequest.findUnique({ where: { id }, include: { employee: { include: { leaveRequests: { where: { status: "disetujui", id: { not: id } } } } } } });
+    if (current && current.type === "Cuti Tahunan" && current.status !== "disetujui") {
+      const year = Number(ymdWib(current.startDate).slice(0, 4));
+      const used = cutiTerpakai([...current.employee.leaveRequests, { ...current, status: "disetujui" }], year);
+      if (used > current.employee.cutiKuota) throw new UserError(`Kuota cuti ${current.employee.name} tinggal ${Math.max(0, current.employee.cutiKuota - cutiTerpakai(current.employee.leaveRequests, year))} hari — pengajuan ini terlalu panjang.`);
+    }
+  }
   // An approved request fills its days into absensi (as Cuti/Sakit/Izin);
   // rejecting takes back the days it filled in.
   await db.$transaction(async (tx) => {
@@ -63,6 +83,8 @@ export async function updateLeaveRequest(id: string, formData: FormData) {
   if (!startDate || !endDate) throw new UserError("Tanggal wajib diisi.");
   if (new Date(endDate) < new Date(startDate)) throw new UserError("Tanggal selesai tidak boleh sebelum tanggal mulai.");
 
+  const own = await db.leaveRequest.findUnique({ where: { id } });
+  if (own) await assertNoOverlap(own.employeeId, new Date(startDate), new Date(endDate), id);
   await db.$transaction(async (tx) => {
     const leave = await tx.leaveRequest.update({
       where: { id },

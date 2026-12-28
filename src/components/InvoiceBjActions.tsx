@@ -25,7 +25,7 @@ export function InvoiceBjActions({ id, status, invoiceNo }: { id: string; status
   }
 
   function handleCancel() {
-    if (!window.confirm(`Batalkan invoice "${invoiceNo}" yang sudah lunas? Kas akan otomatis dikoreksi (dicatat transaksi keluar sebesar nilai invoice ini).`)) return;
+    if (!window.confirm(`Batalkan invoice "${invoiceNo}" yang sudah lunas? Kalau pembayarannya tercatat di Kas, transaksi keluar dengan jumlah yang sama akan dibuat otomatis.`)) return;
     setError("");
     startCancelTransition(async () => {
       try {

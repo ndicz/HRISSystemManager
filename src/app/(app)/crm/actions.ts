@@ -135,6 +135,9 @@ export async function convertLeadToClient(id: string) {
   if (lead.stage !== "deal") throw new UserError("Hanya prospek berstatus \"Deal\" yang bisa dijadikan klien.");
   if (lead.clientId) throw new UserError("Prospek ini sudah pernah dijadikan klien.");
 
+  if (await db.client.findFirst({ where: { name: { equals: lead.companyName, mode: "insensitive" } } })) {
+    throw new UserError(`Sudah ada klien bernama "${lead.companyName}" — ubah nama prospek ini, atau pakai klien yang sudah ada.`);
+  }
   const now = new Date();
   const nextYear = new Date(now);
   nextYear.setFullYear(now.getFullYear() + 1);

@@ -25,9 +25,8 @@ function parsePageAccess(formData: FormData): string[] {
     .filter((href) => ASSIGNABLE_HREFS.has(href));
 }
 
-// Only an EMPLOYEE login can have the narrow MBP view: that role already has
-// no access to the MBP documents, prices or print pages, so the narrow page
-// is the only place it sees anything of them.
+// Only an EMPLOYEE login can have one of these: that role has no access to
+// the MBP documents by itself, so this is the only thing that opens them up.
 function parseMbpView(formData: FormData, role: string): string | null {
   const v = String(formData.get("mbpView") ?? "");
   if (v !== "penawaran" && v !== "cost") return null;
@@ -57,6 +56,7 @@ export async function createUser(formData: FormData) {
   ]);
   if (existingEmail) throw new UserError("Email ini sudah dipakai pengguna lain.");
   if (existingUsername) throw new UserError("ID login ini sudah dipakai pengguna lain.");
+  if (await db.user.findFirst({ where: { OR: [{ email: username }, { username: email }] } })) throw new UserError("ID login dan email tidak boleh sama dengan milik pengguna lain.");
 
   const passwordHash = await bcrypt.hash(password, 10);
   const user = await db.user.create({
@@ -110,6 +110,7 @@ export async function updateUser(formData: FormData) {
     const existing = await db.user.findUnique({ where: { username } });
     if (existing) throw new UserError("ID login ini sudah dipakai pengguna lain.");
   }
+  if (await db.user.findFirst({ where: { id: { not: userId }, OR: [{ email: username }, { username: email }] } })) throw new UserError("ID login dan email tidak boleh sama dengan milik pengguna lain.");
 
   await db.user.update({
     where: { id: userId },

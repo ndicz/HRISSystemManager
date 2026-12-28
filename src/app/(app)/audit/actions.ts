@@ -72,6 +72,11 @@ export async function resetAllData(confirmText: string) {
     // Cascades SalaryComponent, AttendanceRecord, LeaveRequest, Assignment,
     // Certificate, PayrollEntry.
     db.employee.deleteMany(),
+    db.mbpRequest.deleteMany(),
+    db.mbp.deleteMany(),
+    db.inventoryRequest.deleteMany(),
+    db.inventoryItem.deleteMany(),
+    db.lead.deleteMany(),
     db.client.deleteMany(),
     db.site.deleteMany(),
     db.position.deleteMany(),

@@ -2,11 +2,12 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import type { Account, CashAccount, Employee, Position, SalaryComponent, Site, Transaction } from "@prisma/client";
+import type { Employee, Position, Site } from "@prisma/client";
+import type { Account, CashAccount, Transaction } from "@/lib/rupiah";
 import { expiringContracts, formatRp, isLeaveStatus } from "@/lib/payroll";
 import { monthKey, saldoKasSampai } from "@/lib/finance";
 
-type Emp = Employee & { site: Site; position: Position; salaryComponents: SalaryComponent[] };
+type Emp = Employee & { site: Site; position: Position };
 type Tx = Transaction & { account: Account };
 
 function monthOptions() {
@@ -21,12 +22,14 @@ export function DashboardTabs({
   cashAccounts,
   transactions,
   attention,
+  showFinance,
 }: {
   employees: Emp[];
   sites: Site[];
   cashAccounts: CashAccount[];
   transactions: Tx[];
   attention: { href: string; text: string }[];
+  showFinance: boolean;
 }) {
   const [period, setPeriod] = useState(() => monthKey(new Date()));
 
@@ -73,7 +76,7 @@ export function DashboardTabs({
         </div>
       </div>
 
-      <div className="grid-cols" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: "var(--space-4)", marginBottom: "var(--space-6)" }}>
+      <div className="grid-cols" style={{ display: "grid", gridTemplateColumns: showFinance ? "repeat(4,1fr)" : "repeat(2,1fr)", gap: "var(--space-4)", marginBottom: "var(--space-6)" }}>
         <div className="card">
           <div className="card-kicker">Total karyawan</div>
           <div className="card-title">{totalKaryawan}</div>
@@ -84,20 +87,20 @@ export function DashboardTabs({
           <div className="card-title">{kehadiranPct}%</div>
           <p className="card-body">{hadirCount} hadir dari {totalKaryawan}</p>
         </div>
-        <div className="card">
+        {showFinance && <div className="card">
           <div className="card-kicker">Total gaji sudah dibayar</div>
           <div className="card-title" style={{ fontSize: 22 }}>{formatRp(totalGajiDibayar)}</div>
           <p className="card-body">{gajiDibayarTx.length} karyawan dibayar periode ini</p>
-        </div>
-        <div className="card">
+        </div>}
+        {showFinance && <div className="card">
           <div className="card-kicker">Saldo kas (s.d. akhir periode)</div>
           <div className="card-title" style={{ fontSize: 22 }}>{formatRp(saldoAkhir)}</div>
           <p className="card-body">{periodTx.length} transaksi periode ini</p>
-        </div>
+        </div>}
       </div>
 
       <div className="grid-cols" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-4)", marginBottom: "var(--space-4)" }}>
-        <div className="card">
+        {showFinance && <div className="card">
           <div className="card-kicker" style={{ marginBottom: "var(--space-3)" }}>Arus Kas &mdash; {monthOptions().find((p) => p.value === period)?.label}</div>
           <div style={{ display: "grid", gap: 14 }}>
             <div>
@@ -113,7 +116,7 @@ export function DashboardTabs({
               </div>
             </div>
           </div>
-        </div>
+        </div>}
         <div className="card">
           <div className="card-kicker" style={{ marginBottom: "var(--space-3)" }}>Kehadiran per tempat kerja</div>
           <div style={{ display: "grid", gap: 12 }}>
@@ -154,7 +157,7 @@ export function DashboardTabs({
             </div>
           )}
         </div>
-        <div className="card">
+        {showFinance && <div className="card">
           <div className="card-kicker" style={{ marginBottom: "var(--space-3)" }}>Transaksi kas terbaru</div>
           {recentTx.length === 0 ? (
             <p style={{ fontSize: 13, opacity: 0.6 }}>Belum ada transaksi tercatat.</p>
@@ -173,7 +176,7 @@ export function DashboardTabs({
               ))}
             </div>
           )}
-        </div>
+        </div>}
       </div>
 
       <div className="card" style={{ marginTop: "var(--space-4)" }}>

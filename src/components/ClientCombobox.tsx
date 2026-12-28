@@ -29,7 +29,14 @@ export function ClientCombobox({
   value,
   onChange,
   placeholder = "Cari atau ketik nama klien baru...",
+  nameOnly = false,
+  initialName = "",
 }: {
+  // Don't create a Client for a new name: just hand it to onChange with an
+  // empty id. For the request form, which field employees use too.
+  nameOnly?: boolean;
+  // shown when there's a name without a matching Client yet
+  initialName?: string;
   clients: ClientOption[];
   siteNames?: string[];
   name: string;
@@ -42,7 +49,7 @@ export function ClientCombobox({
   const [open, setOpen] = useState(false);
   const [resolving, startTransition] = useTransition();
   const [error, setError] = useState("");
-  const [selectedName, setSelectedName] = useState(() => clients.find((c) => c.id === value)?.name ?? "");
+  const [selectedName, setSelectedName] = useState(() => clients.find((c) => c.id === value)?.name ?? initialName);
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -70,6 +77,14 @@ export function ClientCombobox({
 
   function selectByName(n: string) {
     setError("");
+    if (nameOnly) {
+      const known = clients.find((c) => c.name.toLowerCase() === n.toLowerCase());
+      onChange(known?.id ?? "", known?.name ?? n);
+      setSelectedName(known?.name ?? n);
+      setQuery("");
+      setOpen(false);
+      return;
+    }
     startTransition(async () => {
       try {
         const res = await findOrCreateClientByName(n);
@@ -84,7 +99,12 @@ export function ClientCombobox({
   }
 
   return (
-    <div ref={rootRef} style={{ position: "relative" }}>
+    <div
+      ref={rootRef}
+      style={{ position: "relative" }}
+      // a typed name counts even if nothing was picked from the list
+      onBlur={(e) => { if (nameOnly && query.trim() && !e.currentTarget.contains(e.relatedTarget)) selectByName(query.trim()); }}
+    >
       <input
         className="input"
         id={id}
@@ -124,7 +144,7 @@ export function ClientCombobox({
           )}
           {needle && !exactMatch && (
             <button type="button" onClick={() => selectByName(query.trim())} style={{ ...comboItemStyle(false), color: "var(--color-accent)" }}>
-              + Tambah klien baru: &ldquo;{query.trim()}&rdquo;
+              {nameOnly ? "Pakai nama baru:" : "+ Tambah klien baru:"} &ldquo;{query.trim()}&rdquo;
             </button>
           )}
           {filteredClients.length === 0 && filteredSites.length === 0 && !needle && (

@@ -35,8 +35,7 @@ export default async function InvoiceOutsourcingPrintPage({ params }: { params: 
         <>
           Ditagihkan kepada: <strong>{inv.client.name}</strong>
           <br />
-          {inv.client.address || "-"}
-          <br />
+          {inv.client.address && <>{inv.client.address}<br /></>}
           No. Invoice: <strong>{inv.invoiceNo}</strong> &middot; Periode: {periodLabel} &middot; Skema fee: {feeLabel} &middot; {rows.length} karyawan
         </>
       }
@@ -63,6 +62,12 @@ export default async function InvoiceOutsourcingPrintPage({ params }: { params: 
               <td>{formatRp(r.subtotal)}</td>
             </tr>
           ))}
+          {rows.reduce((s, r) => s + r.subtotal, 0) !== inv.total && (
+            <tr>
+              <td colSpan={4} style={{ textAlign: "right", fontFamily: "system-ui, sans-serif" }}>Penyesuaian (karyawan berubah setelah invoice dibuat)</td>
+              <td>{formatRp(inv.total - rows.reduce((s, r) => s + r.subtotal, 0))}</td>
+            </tr>
+          )}
           <tr className="total">
             <td colSpan={4} style={{ textAlign: "right", fontFamily: "system-ui, sans-serif" }}>Total Tagihan</td>
             <td>{formatRp(inv.total)}</td>

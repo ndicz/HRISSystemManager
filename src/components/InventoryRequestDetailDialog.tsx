@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { InventoryRequest } from "@prisma/client";
+import type { InventoryRequest } from "@/lib/rupiah";
 import { formatRp } from "@/lib/payroll";
 import { cancelInventoryRequest, completeInventoryRequest } from "@/app/(app)/gudang/actions";
 import { BASE_PATH } from "@/lib/basePath";

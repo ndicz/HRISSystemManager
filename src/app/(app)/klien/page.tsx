@@ -7,7 +7,7 @@ import { DocHandoverDateInput } from "@/components/DocHandoverDateInput";
 export default async function KlienPage() {
   const [clients, invoicesBj, invoices, sites] = await Promise.all([
     db.client.findMany({ include: { employees: true }, orderBy: { createdAt: "desc" } }),
-    db.invoiceBj.findMany({ include: { client: true, items: true }, orderBy: { createdAt: "desc" } }),
+    db.invoiceBj.findMany({ include: { client: true, items: true, mbp: { select: { mbpNo: true, reqNo: true, requests: { select: { trxNo: true } } } } }, orderBy: { createdAt: "desc" } }),
     db.invoice.findMany({ include: { client: true }, orderBy: { period: "desc" } }),
     db.site.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
   ]);

@@ -1,9 +1,14 @@
 import type { LeaveRequest } from "@prisma/client";
+import { ymdWib } from "@/lib/dates";
 
 const DAY_MS = 86400000;
 
+// Calendar days, Sundays left out (a day off for everyone)
 export function countLeaveDays(start: Date, end: Date): number {
-  return Math.max(1, Math.round((end.getTime() - start.getTime()) / DAY_MS) + 1);
+  const day = (d: Date) => Date.UTC(...(ymdWib(d).split("-").map(Number) as [number, number, number]).map((v, i) => (i === 1 ? v - 1 : v)) as [number, number, number]);
+  let n = 0;
+  for (let t = day(start); t <= day(end); t += DAY_MS) if (new Date(t).getUTCDay() !== 0) n++;
+  return Math.max(1, n);
 }
 
 // Matches the prototype's semantics: any approved leave request (regardless

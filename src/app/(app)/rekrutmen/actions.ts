@@ -79,7 +79,8 @@ export async function advanceCandidate(id: string, fromStatus: string, siteId?: 
 export async function rejectCandidate(id: string) {
   await requireAccess("/rekrutmen");
 
-  await db.candidate.update({ where: { id }, data: { status: "ditolak" } });
+  const moved = await db.candidate.updateMany({ where: { id, status: { in: ["lamaran", "interview"] } }, data: { status: "ditolak" } });
+  if (moved.count === 0) throw new UserError(CANDIDATE_CHANGED);
   revalidatePath("/rekrutmen");
 }
 
