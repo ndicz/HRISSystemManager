@@ -43,7 +43,7 @@ export function MbpDetailActions({ mbp, onChanged }: { mbp: MbpRow; onChanged?: 
   }
 
   return (
-    <span className="mbpd-actions">
+    <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap" }}>
       {/* no separate Edit — "Cek & ACC harga" is where a created MBP is changed */}
       {canEdit && <MbpPriceDialog mbp={mbp} onSuccess={onChanged} />}
       <a className="btn btn-ghost" href={`${BASE_PATH}/print/mbp-budget/${mbp.id}`} target="_blank" rel="noopener noreferrer">Cetak MBP</a>
@@ -79,7 +79,7 @@ export function MbpDraftActions({ mbp, clients, siteNames }: { mbp: MbpRow; clie
   const router = useRouter();
   const [pending, start] = useTransition();
   return (
-    <span className="mbpd-actions">
+    <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap" }}>
       <CreateMbpDialog clients={clients} siteNames={siteNames} pendingRequests={[]} draft={mbp} triggerLabel="Lanjutkan draft" />
       <button
         type="button"
